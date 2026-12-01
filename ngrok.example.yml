@@ -1,0 +1,7 @@
+# Optional fragment: merge with your existing ngrok configuration. No authtoken here.
+version: "2"
+tunnels:
+  admin_update:
+    proto: http
+    addr: http://127.0.0.1:8790
+    inspect: false

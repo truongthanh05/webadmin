@@ -1,0 +1,116 @@
+"""Headless smoke test against the isolated PHP/MySQL test server on port 18790."""
+from pathlib import Path
+import base64
+import json
+import subprocess
+import time
+import urllib.request
+import websocket
+import uuid
+
+ROOT = Path(__file__).resolve().parents[1]
+URL = 'http://127.0.0.1:18790'
+OUT = ROOT / '.runtime' / 'screenshots'
+OUT.mkdir(parents=True, exist_ok=True)
+chrome = Path(r'C:\Program Files\Google\Chrome\Application\chrome.exe')
+if not chrome.is_file():
+    chrome = Path(r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe')
+profile = ROOT / '.runtime' / ('browser-profile-' + uuid.uuid4().hex)
+profile.mkdir()
+browser_log = (profile / 'browser-stderr.log').open('w')
+process = subprocess.Popen([str(chrome), '--headless=new', '--disable-gpu', '--no-first-run',
+    '--remote-debugging-port=0', '--remote-allow-origins=http://127.0.0.1',
+    '--user-data-dir=' + str(profile), 'about:blank'],
+    stdout=subprocess.DEVNULL, stderr=browser_log, creationflags=subprocess.CREATE_NO_WINDOW)
+ws = None
+counter = 0
+errors = []
+try:
+    for attempt in range(100):
+        try:
+            port = (profile / 'DevToolsActivePort').read_text().splitlines()[0]
+            targets = json.load(urllib.request.urlopen('http://127.0.0.1:' + port + '/json', timeout=1))
+            target = next(t for t in targets if t['type'] == 'page')
+            break
+        except Exception:
+            time.sleep(.1)
+    else:
+        raise RuntimeError('Headless browser did not start')
+    ws = websocket.create_connection(target['webSocketDebuggerUrl'], timeout=20, origin='http://127.0.0.1')
+
+    def call(method, params=None):
+        global counter
+        counter += 1
+        current = counter
+        ws.send(json.dumps({'id': current, 'method': method, 'params': params or {}}))
+        while True:
+            event = json.loads(ws.recv())
+            if event.get('method') == 'Runtime.exceptionThrown': errors.append(event['params'])
+            if event.get('id') == current:
+                if 'error' in event: raise RuntimeError(event['error'])
+                return event.get('result', {})
+
+    def evaluate(expression):
+        result = call('Runtime.evaluate', {'expression': expression, 'awaitPromise': True, 'returnByValue': True})
+        if 'exceptionDetails' in result: raise RuntimeError(result['exceptionDetails'])
+        return result.get('result', {}).get('value')
+
+    def wait(expression):
+        for attempt in range(100):
+            if evaluate(expression): return
+            time.sleep(.1)
+        raise RuntimeError('Timed out: ' + expression)
+
+    def screenshot(name):
+        data = call('Page.captureScreenshot', {'format': 'png', 'captureBeyondViewport': False})['data']
+        (OUT / name).write_bytes(base64.b64decode(data))
+
+    call('Runtime.enable'); call('Page.enable')
+    call('Emulation.setDeviceMetricsOverride', {'width': 1440, 'height': 1050, 'deviceScaleFactor': 1, 'mobile': False})
+    call('Page.navigate', {'url': URL})
+    wait("!!document.querySelector('[name=key]')")
+    screenshot('login.png')
+    keys = [(ROOT / '.panel-key-1').read_text().strip()]
+    # Values stay inside this process; never log keys or browser cookie data.
+    evaluate("document.querySelector('[name=key]').value=" + json.dumps(keys[0]) + ";document.querySelector('.login form').submit()")
+    wait("!!document.getElementById('dashboard-kpis') && document.getElementById('dashboard-kpis').children.length===8")
+    assert evaluate("document.getElementById('dashboard-table-count').textContent") == '65'
+    assert evaluate("document.getElementById('notice').hidden"), evaluate("document.getElementById('notice').textContent")
+    screenshot('dashboard.png')
+    evaluate("document.querySelector('[data-view=accounts]').click()")
+    wait("document.querySelectorAll('#account-rows button').length>0")
+    assert evaluate("!document.getElementById('accounts').hidden")
+    evaluate("openTable('item_template')")
+    wait("document.getElementById('db-table-title').textContent==='Mẫu item & cải trang'")
+    wait("document.querySelectorAll('#db-rows button').length===2")
+    screenshot('database.png')
+    evaluate("document.querySelector('#db-rows button').click()")
+    wait("document.getElementById('record-dialog').open")
+    assert evaluate("document.getElementById('record-fields').children.length") == 15
+    screenshot('item-editor.png')
+    changed_name = 'Browser test ' + str(time.time_ns())
+    evaluate("workspace.fields.get('NAME').input.value=" + json.dumps(changed_name) + ";document.getElementById('record-confirm').value='item_template';document.getElementById('record-form').requestSubmit()")
+    wait("!document.getElementById('record-dialog').open")
+    wait("document.getElementById('db-rows').textContent.includes(" + json.dumps(changed_name) + ")")
+    evaluate("activateView('accounts');readPlayer(200)")
+    wait("state.player?.id===200")
+    evaluate("document.getElementById('give-item').click()")
+    wait("document.getElementById('give-dialog').open")
+    evaluate("document.querySelector('#give-form [name=templateId]').value='1001';document.querySelector('#give-form [name=quantity]').value='3';document.getElementById('give-form').requestSubmit()")
+    wait("!document.getElementById('give-dialog').open")
+    wait("state.player.items.some(item=>item.quantity===3)")
+    call('Emulation.setDeviceMetricsOverride', {'width': 390, 'height': 844, 'deviceScaleFactor': 1, 'mobile': True})
+    evaluate("activateView('dashboard')")
+    screenshot('mobile.png')
+    assert evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth"), 'Mobile layout overflows'
+    evaluate("api('logout', {})")
+    assert not errors, json.dumps(errors, ensure_ascii=True)
+    print(json.dumps({'browser': 'passed', 'javascriptErrors': len(errors), 'screenshots': 5}))
+finally:
+    if ws:
+        try: call('Browser.close')
+        except Exception: pass
+        ws.close()
+    try: process.wait(timeout=10)
+    except subprocess.TimeoutExpired: process.terminate(); process.wait(timeout=10)
+    browser_log.close()

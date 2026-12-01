@@ -7,10 +7,12 @@
   <title>NRO · Trung tâm quản trị</title>
   <link rel="stylesheet" href="/panel.css">
   <link rel="stylesheet" href="/workbench.css">
+  <link rel="stylesheet" href="/operations.css">
   <?php if ($loggedIn): ?>
     <meta name="panel-csrf" content="<?= $escape($_SESSION['csrf']) ?>">
     <script src="/panel.js" defer></script>
     <script src="/workbench.js" defer></script>
+    <script src="/operations.js" defer></script>
   <?php endif; ?>
 </head>
 <body>
@@ -45,15 +47,20 @@
       <button type="button" class="tab" data-view="accounts" aria-pressed="false">Tài khoản &amp; nhân vật</button>
       <button type="button" class="tab" data-view="catalog" aria-pressed="false">Item &amp; cải trang</button>
       <button type="button" class="tab" data-view="bosses" aria-pressed="false">Quản lý boss</button>
+      <button type="button" class="tab" data-view="mobs" aria-pressed="false">Quái theo map</button>
+      <button type="button" class="tab" data-view="giftcodes" aria-pressed="false">Quản lý giftcode</button>
       <button type="button" class="tab" data-view="shops" aria-pressed="false">Quản lý shop</button>
       <button type="button" class="tab" data-view="lucky" aria-pressed="false">Vòng quay Thượng Đế</button>
       <div class="nav-label">CÔNG CỤ NÂNG CAO</div>
+      <button type="button" class="tab" data-view="control" aria-pressed="false">Thông báo &amp; bảo trì</button>
+      <button type="button" class="tab" data-view="security" aria-pressed="false">Vi phạm &amp; IP</button>
       <button type="button" class="tab" data-view="database" aria-pressed="false">Dữ liệu toàn hệ thống</button>
       <button type="button" class="tab" data-view="history" aria-pressed="false">Lịch sử thay đổi</button>
       <div class="nav-footer"><span class="online-dot"></span> Mã riêng · Phiên riêng<br><small>Admin Update · Database workspace</small></div>
     </nav>
     <p id="notice" class="notice" aria-live="polite" hidden></p>
     <?php require __DIR__ . '/workbench.php'; ?>
+    <?php require __DIR__ . '/operations.php'; ?>
     <section id="lucky" class="view" hidden>
       <div class="heading"><div><h1>Vòng quay Thượng Đế</h1><p>Hai vòng có cấu hình riêng. Phần thưởng cơ bản cố định 79%; Ngọc Rồng 7 sao tự nhận phần còn lại sau đồ VIP.</p></div></div>
       <div class="card"><label>Vòng quay <select id="lucky-wheel"><option value="0">Thượng Đế thường · vé 821 / icon 7390</option><option value="1">Thượng Đế cao cấp · vé 820 / icon 7389</option></select></label></div>
@@ -124,7 +131,7 @@
               </select>
             </div>
             <p class="muted" id="inventory-source"></p>
-            <div class="scroll"><table><thead><tr><th>Ô</th><th>Vật phẩm</th><th>SL</th><th></th></tr></thead><tbody id="owned-rows"></tbody></table></div>
+            <div class="scroll"><table><thead><tr><th>Ô</th><th>Vật phẩm</th><th>SL</th><th></th></tr></thead><tbody id="owned-rows"></tbody></table></div><div id="grant-history" class="scroll"></div>
           </div>
         </div>
       </div>

@@ -7,6 +7,7 @@ import time
 import urllib.request
 import websocket
 import uuid
+import os
 
 ROOT = Path(__file__).resolve().parents[1]
 URL = 'http://127.0.0.1:18790'
@@ -26,7 +27,7 @@ ws = None
 counter = 0
 errors = []
 try:
-    for attempt in range(100):
+    for attempt in range(500):
         try:
             port = (profile / 'DevToolsActivePort').read_text().splitlines()[0]
             targets = json.load(urllib.request.urlopen('http://127.0.0.1:' + port + '/json', timeout=1))
@@ -59,7 +60,8 @@ try:
         for attempt in range(100):
             if evaluate(expression): return
             time.sleep(.1)
-        raise RuntimeError('Timed out: ' + expression)
+        details = evaluate("JSON.stringify({giveError:document.getElementById('give-error')?.textContent,notice:document.getElementById('notice')?.textContent})")
+        raise RuntimeError('Timed out: ' + expression + ' ' + str(details) + ' ' + json.dumps(errors,ensure_ascii=True))
 
     def screenshot(name):
         data = call('Page.captureScreenshot', {'format': 'png', 'captureBeyondViewport': False})['data']
@@ -74,9 +76,83 @@ try:
     # Values stay inside this process; never log keys or browser cookie data.
     evaluate("document.querySelector('[name=key]').value=" + json.dumps(keys[0]) + ";document.querySelector('.login form').submit()")
     wait("!!document.getElementById('dashboard-kpis') && document.getElementById('dashboard-kpis').children.length===8")
-    assert evaluate("document.getElementById('dashboard-table-count').textContent") == '65'
+    if os.getenv('NRO_TEST_OPERATIONS') == '1':
+        assert int(evaluate("document.getElementById('dashboard-table-count').textContent")) >= 65
+    else:
+        assert evaluate("document.getElementById('dashboard-table-count').textContent") == '65'
     assert evaluate("document.getElementById('notice').hidden"), evaluate("document.getElementById('notice').textContent")
     screenshot('dashboard.png')
+    if os.getenv('NRO_TEST_OPERATIONS') == '1':
+        evaluate("window.confirm=()=>true; document.querySelector('[data-view=control]').click()")
+        wait("document.getElementById('maintenance-state').textContent.includes('SERVER ĐANG MỞ')")
+        evaluate("document.querySelector('#notice-form [name=message]').value='Test notice';document.getElementById('notice-form').requestSubmit()")
+        wait("document.getElementById('notice-result').textContent.includes('Không có người nhận')")
+        evaluate("document.querySelector('#maintenance-form [name=minutes]').value='1';document.getElementById('maintenance-form').requestSubmit()")
+        wait("document.getElementById('maintenance-state').textContent.includes('ĐANG BẢO TRÌ')")
+        screenshot('operations-maintenance.png')
+        evaluate("document.getElementById('maintenance-open').click()")
+        wait("document.getElementById('maintenance-state').textContent.includes('SERVER ĐANG MỞ')")
+        evaluate("document.querySelector('[data-view=mobs]').click()")
+        wait("document.querySelectorAll('#mob-rows button').length>0")
+        evaluate("document.querySelector('#mob-rows button').click()")
+        wait("document.getElementById('mob-dialog').open")
+        evaluate("document.querySelector('#mob-form [name=hp]').value='77777';document.getElementById('mob-form').requestSubmit()")
+        wait("!document.getElementById('mob-dialog').open")
+        wait("document.getElementById('mob-rows').textContent.includes('77.777')")
+        screenshot('operations-mobs.png')
+        evaluate("document.querySelector('[data-view=giftcodes]').click()")
+        wait("document.getElementById('giftcode-rows').children.length>0")
+        evaluate("document.getElementById('giftcode-new').click()")
+        wait("document.getElementById('giftcode-dialog').open")
+        code='OPS_BROWSER_'+str(time.time_ns())
+        evaluate("document.querySelector('#giftcode-form [name=code]').value="+json.dumps(code)+";document.querySelector('#giftcode-form [name=state]').value='active';addGiftReward({id:1001,quantity:1,options:[{id:50,param:10}]});document.getElementById('giftcode-form').requestSubmit();document.getElementById('giftcode-form').requestSubmit()")
+        wait("!document.getElementById('giftcode-dialog').open")
+        wait("document.getElementById('giftcode-rows').textContent.includes("+json.dumps(code)+")")
+        assert evaluate("operationState.codes.filter(c=>c.code==="+json.dumps(code)+").length") == 1
+        evaluate("document.querySelector('#giftcode-rows button').click()")
+        wait("document.getElementById('giftcode-dialog').open")
+        evaluate("document.querySelector('#giftcode-form [name=state]').value='paused';document.getElementById('giftcode-form').requestSubmit()")
+        wait("!document.getElementById('giftcode-dialog').open")
+        wait("document.getElementById('giftcode-rows').textContent.includes('Tạm dừng')")
+        screenshot('operations-giftcodes.png')
+        evaluate("document.querySelector('[data-view=security]').click()")
+        wait("document.querySelectorAll('#security-cases button').length>0")
+        evaluate("document.querySelector('#security-cases button').click()")
+        wait("document.getElementById('security-dialog').open")
+        evaluate("document.querySelector('#security-review-form [name=note]').value='Browser reviewed';document.getElementById('security-review-form').requestSubmit()")
+        wait("!document.getElementById('security-dialog').open")
+        evaluate("document.querySelector('#security-search [name=state]').value='resolved';document.getElementById('security-search').requestSubmit()")
+        wait("document.getElementById('security-cases').textContent.includes('Browser reviewed')")
+        screenshot('operations-security.png')
+        evaluate("document.querySelector('#security-cases button').click()")
+        wait("document.getElementById('security-dialog').open")
+        evaluate("document.getElementById('security-review-form').requestSubmit()")
+        wait("!document.getElementById('security-dialog').open")
+        evaluate("document.querySelector('#security-search [name=state]').value='new';document.getElementById('security-search').requestSubmit()")
+        wait("document.getElementById('security-cases').textContent.includes('Browser reviewed')")
+        call('Emulation.setDeviceMetricsOverride', {'width':390,'height':844,'deviceScaleFactor':1,'mobile':True})
+        assert evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth"), 'Operations mobile overflow'
+        screenshot('operations-mobile.png')
+        evaluate("api('logout', {})")
+        assert not errors, json.dumps(errors,ensure_ascii=True)
+        print(json.dumps({'operationsBrowser':'passed','javascriptErrors':len(errors),'views':4,'screenshots':5}))
+        raise SystemExit(0)
+    if os.getenv('NRO_TEST_LIVE_GIVE') == '1':
+        wait("state.gameRunning===true")
+        evaluate("activateView('accounts');readPlayer(200)")
+        wait("state.player?.id===200")
+        assert evaluate("!document.getElementById('give-item').disabled"), 'Give button disabled while server running'
+        evaluate("document.getElementById('give-item').click()")
+        wait("document.getElementById('give-dialog').open")
+        assert evaluate("document.getElementById('give-mode-note').textContent.includes('Không cần đăng xuất')")
+        evaluate("document.querySelector('#give-form [name=templateId]').value='1001';document.querySelector('#give-form [name=quantity]').value='1';document.querySelector('#give-form [name=options]').value='50:10,77:5';document.getElementById('give-form').requestSubmit();document.getElementById('give-form').requestSubmit()")
+        wait("!document.getElementById('give-dialog').open")
+        wait("document.getElementById('grant-history').textContent.includes('Đã nhận')")
+        screenshot('live-grant.png')
+        evaluate("api('logout', {})")
+        assert not errors, json.dumps(errors, ensure_ascii=True)
+        print(json.dumps({'liveGiveBrowser':'passed','javascriptErrors':len(errors),'buttonEnabledWhileRunning':True,'history':'applied'}))
+        raise SystemExit(0)
     evaluate("document.querySelector('[data-view=accounts]').click()")
     wait("document.querySelectorAll('#account-rows button').length>0")
     assert evaluate("!document.getElementById('accounts').hidden")

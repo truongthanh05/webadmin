@@ -252,6 +252,19 @@ trait AdminWorkbench {
         $quantity = self::number($input['quantity'] ?? null, 1, 2147483647);
         $bag = $input['bag'] ?? '';
         if (!in_array($bag, ['items_bag', 'items_box'], true)) throw new PanelError('Chỉ cấp đồ vào túi hoặc rương.');
+        if ($this->gameRunning()) {
+            $requestId = $input['requestId'] ?? '';
+            if (!is_string($requestId) || !preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/D', $requestId)) throw new PanelError('Thiếu mã lượt cấp. Hãy mở lại hộp cấp đồ.');
+            if (!$this->template($tempId)) throw new PanelError('Không tìm thấy mẫu vật phẩm.', 404);
+            $defaults = $this->templateOptions($tempId);
+            $options = $this->validateOptions($input['options'] ?? $defaults, $defaults);
+            self::auditEvent(['id' => $requestId, 'state' => 'intent', 'operation' => 'give-item-live', 'table' => 'player', 'key' => ['id' => $id],
+                'templateId' => $tempId, 'quantity' => $quantity, 'bag' => $bag, 'options' => $options]);
+            $result = $this->bridge('items/give', ['requestId' => $requestId, 'id' => $id, 'templateId' => $tempId,
+                'quantity' => $quantity, 'bag' => $bag, 'options' => $options]);
+            if ($result === null) throw new PanelError('Chưa kết nối được API cấp đồ. Cần cập nhật JAR server có API mới và chạy bằng launcher có cầu nối admin. Yêu cầu này chưa được xác nhận; bấm Thực thi lại để kiểm tra bằng cùng mã lượt cấp.', 503);
+            return $result + ['auditId' => $requestId];
+        }
         return $this->whileGameStopped(fn() => $this->transaction(function () use ($id, $tempId, $quantity, $bag, $input): array {
             $row = $this->playerRow($id, true);
             if (($input['revision'] ?? '') !== self::revision([$row['items_body'], $row['items_bag'], $row['items_box']])) throw new PanelError('Kho đã đổi. Mở lại nhân vật trước khi cấp đồ.', 409);

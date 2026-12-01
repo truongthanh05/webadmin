@@ -285,14 +285,21 @@ byId('player-advanced').addEventListener('click', () => run(async () => { if (st
 byId('give-item').addEventListener('click', () => run(async () => {
   if (!state.player) throw new Error('Hãy chọn nhân vật trước.');
   await readStatus();
-  if (state.gameRunning) throw new Error('Dừng server trước khi cấp đồ.');
   await readPlayer(state.player.id);
   byId('give-form').reset(); message('', false, byId('give-error'));
   byId('give-context').textContent = state.player.name + ' · #' + state.player.id;
+  byId('give-mode-note').textContent = state.gameRunning
+    ? 'Cấp trực tiếp qua server. Nhân vật online nhận ngay; nhân vật offline hoặc đang giao dịch được ghi quà chờ. Không cần đăng xuất.'
+    : 'Server đã dừng: cấp vào bản lưu database. Nhân vật sẽ nhận khi game mở lại.';
+  workspace.giveAttempt = null;
   byId('give-dialog').showModal();
 }));
 byId('give-form').addEventListener('submit', event => {
-  event.preventDefault(); run(async () => {
+  event.preventDefault();
+  if (workspace.giveSending) return;
+  const submit = event.currentTarget.querySelector('button.primary');
+  workspace.giveSending = true; submit.disabled = true;
+  run(async () => {
     const form = event.currentTarget, values = Object.fromEntries(new FormData(form));
     const body = {id: state.player.id, templateId: values.templateId, quantity: values.quantity, bag: values.bag, revision: state.player.inventoryRevision};
     const options = values.options.trim();
@@ -300,6 +307,31 @@ byId('give-form').addEventListener('submit', event => {
       if (!/^\d+:\d+(?:\s*,\s*\d+:\d+)*$/.test(options)) throw new Error('Option cần dạng ID:giá trị, ví dụ 50:10,77:5.');
       body.options = options.split(',').map(value => value.trim().split(':').map(Number));
     }
-    const result = await api('player/give', body); byId('give-dialog').close(); message(result.message); await readPlayer(state.player.id);
-  }, byId('give-error'));
+    const signature = JSON.stringify({...body, revision: undefined});
+    if (!workspace.giveAttempt || workspace.giveAttempt.signature !== signature) workspace.giveAttempt = {signature, requestId: newGrantId()};
+    body.requestId = workspace.giveAttempt.requestId;
+    const result = await api('player/give', body);
+    if (result.deliveryState === 'failed') { workspace.giveAttempt = null; throw new Error(result.message); }
+    workspace.giveAttempt = null; byId('give-dialog').close(); message(result.message); await readPlayer(state.player.id);
+  }, byId('give-error')).finally(() => { workspace.giveSending = false; submit.disabled = false; });
 });
+
+function newGrantId() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16)); bytes[6] = (bytes[6] & 15) | 64; bytes[8] = (bytes[8] & 63) | 128;
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
+}
+
+function renderGrantHistory(entries) {
+  const output = byId('grant-history');
+  output.replaceChildren(); if (!entries.length) return;
+  output.append(el('h3', 'Các lượt cấp gần đây'));
+  const table = el('table');
+  for (const entry of entries) {
+    const status = {applied: 'Đã nhận', queued: 'Chờ nhận', failed: 'Không cấp được'}[entry.deliveryState] || entry.deliveryState;
+    const context = detail(`#${entry.templateId} × ${entry.quantity}`, entry.message);
+    table.append(row(context, bagNames[entry.bag] || entry.bag, status));
+  }
+  output.append(table);
+}

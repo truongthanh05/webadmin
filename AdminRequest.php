@@ -42,4 +42,15 @@ final class AdminRequest {
             throw new InvalidArgumentException('Yêu cầu khác nguồn bị từ chối.');
         }
     }
+
+    public static function clientIp(array $server, array $context): string {
+        $ip = $server['REMOTE_ADDR'] ?? '';
+        if (($context['secure'] ?? false) && isset($server['HTTP_X_FORWARDED_FOR'])) {
+            // ngrok appends the address it observed; a client-supplied first value is untrusted.
+            $parts = explode(',', $server['HTTP_X_FORWARDED_FOR']);
+            $ip = trim((string) end($parts));
+        }
+        if (!filter_var($ip, FILTER_VALIDATE_IP)) throw new InvalidArgumentException('IP của yêu cầu không hợp lệ.');
+        return $ip;
+    }
 }

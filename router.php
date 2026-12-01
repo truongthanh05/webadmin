@@ -24,7 +24,7 @@ header('Cache-Control: no-store');
 
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
 $method = $_SERVER['REQUEST_METHOD'] ?? '';
-if ($method === 'GET' && in_array($path, ['/panel.css', '/panel.js', '/workbench.css', '/workbench.js'], true)) {
+if ($method === 'GET' && in_array($path, ['/panel.css', '/panel.js', '/workbench.css', '/workbench.js', '/operations.css', '/operations.js'], true)) {
     header('Content-Type: ' . (str_ends_with($path, '.css') ? 'text/css' : 'text/javascript') . '; charset=utf-8');
     readfile(__DIR__ . '/public' . $path);
     return;
@@ -133,6 +133,15 @@ try {
     $mutation = $method === 'POST' && $path !== '/api/record';
     if ($mutation) Panel::auditEvent(['state' => 'request', 'path' => $path]);
     $result = match ([$method, $path]) {
+        ['GET', '/api/operations/control'] => $panel->operations('control'),
+        ['POST', '/api/operations/maintenance'] => $panel->operations('maintenance', $body),
+        ['POST', '/api/operations/notice'] => $panel->operations('notice', $body),
+        ['GET', '/api/operations/mobs'] => $panel->operations('mobs'),
+        ['POST', '/api/operations/mobs'] => $panel->operations('mobs', $body),
+        ['GET', '/api/operations/giftcodes'] => $panel->operations('giftcodes'),
+        ['POST', '/api/operations/giftcodes'] => $panel->operations('giftcodes', $body),
+        ['GET', '/api/operations/security'] => $panel->security($_GET),
+        ['POST', '/api/operations/security/review'] => $panel->operations('security/review', $body),
         ['GET', '/api/dashboard'] => $panel->dashboard(),
         ['GET', '/api/tables'] => ['tables' => $panel->tables()],
         ['GET', '/api/records'] => $panel->records($_GET),
@@ -155,7 +164,7 @@ try {
         ['GET', '/api/bosses'] => $panel->bosses(),
         ['POST', '/api/bosses'] => $panel->bosses($body),
         ['POST', '/api/bosses/respawn'] => $panel->respawnBoss($body),
-        ['POST', '/api/accounts/create'] => $panel->createAccount($body),
+        ['POST', '/api/accounts/create'] => $panel->createAccount(array_merge($body, ['ip' => AdminRequest::clientIp($_SERVER, $requestContext)])),
         ['POST', '/api/accounts/edit'] => $panel->editAccount($body),
         ['POST', '/api/player/stats'] => $panel->saveStats($body),
         ['POST', '/api/player/delete'] => $panel->deletePlayer($body),
@@ -168,8 +177,10 @@ try {
         default => throw new PanelError('Không tìm thấy thao tác.', 404),
     };
     if ($mutation && !in_array($path, ['/api/record/save', '/api/record/delete'], true)) {
-        try { Panel::auditEvent(['state' => isset($result['auditId']) ? 'committed' : 'legacy',
-            'id' => $result['auditId'] ?? bin2hex(random_bytes(12)), 'path' => $path, 'table' => $path === '/api/player/give' ? 'player' : '', 'operation' => $path]); }
+        $delivery = $result['deliveryState'] ?? '';
+        try { Panel::auditEvent(['state' => isset($result['auditId']) && $delivery !== 'queued' && $delivery !== 'failed' ? 'committed' : 'legacy',
+            'id' => $result['auditId'] ?? bin2hex(random_bytes(12)), 'path' => $path, 'table' => $path === '/api/player/give' ? 'player' : '',
+            'operation' => $delivery === 'queued' ? 'queue-item' : ($delivery === 'failed' ? 'give-item-failed' : $path)]); }
         catch (Throwable) { $result['auditWarning'] = 'Thao tác đã thành công nhưng chưa ghi được xác nhận lịch sử.'; }
     }
     jsonResponse($result);

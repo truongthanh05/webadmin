@@ -554,7 +554,7 @@ function openAccount(account) {
   form.elements.active.checked = !!Number(account?.active);
   byId('account-flags').hidden = !account;
   byId('account-title').textContent = account ? 'Sửa tài khoản' : 'Tạo tài khoản test';
-  byId('account-context').textContent = account ? 'Thay đổi có hiệu lực ở lần đăng nhập tiếp theo.'
+  byId('account-context').textContent = account ? `IP gần nhất: ${account.ip_address || 'Chưa có'} · Đăng nhập: ${account.last_time_login || 'Chưa có'}. Khóa tài khoản sẽ đăng xuất phiên game ngay khi server đang chạy.`
     : 'Sau khi tạo, đăng nhập trong client để chọn một trong ba hành tinh.';
   message('', false, form.querySelector('[data-error]'));
   byId('account-dialog').showModal();
@@ -572,13 +572,14 @@ async function readPlayer(id) {
   form.elements.refill.checked = false;
   updatePlayerMode();
   renderOwned();
+  renderGrantHistory(player.grants || []);
 }
 
 function updatePlayerMode() {
   const live = state.player?.live && state.gameRunning;
   byId('save-stats').disabled = state.gameRunning && !live;
   byId('delete-player').disabled = !state.player || state.gameRunning;
-  byId('give-item').disabled = !state.player || state.gameRunning;
+  byId('give-item').disabled = !state.player;
   byId('delete-player-note').hidden = !state.player || !state.gameRunning;
   byId('character-mode').textContent = live
     ? 'Nhân vật đang online. Chỉ số được lưu và gửi thẳng vào game.'
@@ -793,6 +794,7 @@ document.querySelectorAll('[data-view]').forEach((tab) => tab.addEventListener('
   if (state.view === 'shops') await readShops();
   if (state.view === 'lucky') await readLucky();
   if (['dashboard', 'database', 'history'].includes(state.view)) await readWorkbenchView();
+  if (['mobs', 'control', 'security', 'giftcodes'].includes(state.view)) await readOperationsView();
 })));
 document.querySelectorAll('[data-close]').forEach((node) => node.addEventListener('click', () => node.closest('dialog').close()));
 byId('refresh').addEventListener('click', () => run(async () => {
@@ -809,6 +811,8 @@ byId('refresh').addEventListener('click', () => run(async () => {
     await readLucky();
   } else if (state.view === 'shops') {
     await readShops();
+  } else if (['mobs', 'control', 'security', 'giftcodes'].includes(state.view)) {
+    await readOperationsView();
   } else {
     await readBosses();
   }

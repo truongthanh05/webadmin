@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/PanelPaths.php';
+require_once __DIR__ . '/AdminOperations.php';
 
 final class PanelError extends RuntimeException {
     public function __construct(string $message, public readonly int $status = 400) {
@@ -11,6 +12,7 @@ final class PanelError extends RuntimeException {
 
 final class Panel {
     use AdminWorkbench;
+    use AdminOperations;
     public const STATS = [
         'gold' => ['Vàng', 'data_inventory', 0, 0, 10_000_000_000_000],
         'gem' => ['Ngọc xanh', 'data_inventory', 1, 0, 2_147_483_647],
@@ -66,34 +68,21 @@ final class Panel {
     }
 
     public function accounts(string $query): array {
-        return $this->rows('SELECT a.id,a.username,a.ban,a.active,a.is_admin,p.id AS player_id,p.name,p.gender
+        return $this->rows('SELECT a.id,a.username,a.ban,a.active,a.is_admin,a.ip_address,a.last_time_login,a.create_time,p.id AS player_id,p.name,p.gender
             FROM account a LEFT JOIN player p ON p.account_id=a.id
             WHERE LOCATE(?, a.username)>0 OR LOCATE(?, p.name)>0 OR CAST(a.id AS CHAR)=?
             ORDER BY a.id DESC LIMIT 100', [$query, $query, $query]);
     }
 
     public function createAccount(array $input): array {
-        $username = trim((string) ($input['username'] ?? ''));
-        if (!preg_match('/^[a-zA-Z0-9_]{3,20}$/D', $username)) {
-            throw new PanelError('Tên đăng nhập cần 3–20 ký tự chữ, số hoặc dấu gạch dưới.');
-        }
-        $password = self::password($input);
-        try {
-            $this->rows("INSERT INTO account (username,password,email,token,xsrf_token,newpass,active,is_admin)
-                VALUES (?,?,'','','','',1,0)", [$username, $password]);
-        } catch (PDOException $e) {
-            if (($e->errorInfo[1] ?? null) === 1062) {
-                throw new PanelError('Tên đăng nhập đã tồn tại.', 409);
-            }
-            throw $e;
-        }
-        return ['id' => (int) $this->db->lastInsertId(), 'message' => 'Đã tạo tài khoản. Đăng nhập bằng client để chọn hành tinh và tạo nhân vật.'];
+        return $this->trackedAccount($input + ['ip' => '127.0.0.1']);
     }
 
     public function editAccount(array $input): array {
         $id = self::number($input['id'] ?? null, 1, 2_147_483_647);
         $active = self::number($input['active'] ?? null, 0, 1);
         $ban = self::number($input['ban'] ?? null, 0, 1);
+        if ($this->gameRunning()) return $this->operations('account', ['id' => $id, 'ban' => $ban, 'active' => $active, 'password' => ($input['password'] ?? '') === '' ? '' : self::password($input)]);
         return $this->transaction(function () use ($id, $active, $ban, $input): array {
             if (!$this->rows('SELECT id FROM account WHERE id=? FOR UPDATE', [$id])) {
                 throw new PanelError('Tài khoản không tồn tại.', 404);
@@ -111,6 +100,7 @@ final class Panel {
     public function player(int $id): array {
         $row = $this->playerRow($id);
         $live = $this->bridge('state?id=' . $id);
+        $grantHistory = $this->gameRunning() ? $this->bridge('item-grants?id=' . $id) : null;
         $itemsLive = isset($live['items']) && is_array($live['items']);
         $stats = $live['stats'] ?? [];
         if ($live === null) {
@@ -120,6 +110,7 @@ final class Panel {
             }
         }
         return ['id' => $id, 'accountId' => (int) $row['account_id'], 'name' => $row['name'], 'gender' => (int) $row['gender'], 'stats' => $stats,
+            'grants' => $grantHistory['grants'] ?? [],
             'inventoryRevision' => self::revision([$row['items_body'], $row['items_bag'], $row['items_box']]),
             'items' => $itemsLive ? $live['items'] : $this->savedItems($row), 'itemsLive' => $itemsLive, 'live' => $live !== null,
             'revision' => $live['revision'] ?? self::revision([$row['data_inventory'], $row['data_point']])];
@@ -683,7 +674,7 @@ final class Panel {
         if (strlen($key) !== 48) {
             return null;
         }
-        $http = ['timeout' => 2.0, 'ignore_errors' => true, 'follow_location' => 0,
+        $http = ['timeout' => str_starts_with($path, 'admin/') ? 30.0 : 2.0, 'ignore_errors' => true, 'follow_location' => 0,
             'header' => "X-Nro-Panel-Key: {$key}\r\nX-Nro-Database: {$this->database}\r\nX-Nro-Game-Port: {$this->gamePort}\r\n"];
         if ($body !== null) {
             $http += ['method' => 'POST', 'content' => self::encode($body)];

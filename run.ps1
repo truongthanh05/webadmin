@@ -1,10 +1,16 @@
 ﻿param(
     [ValidateRange(1024, 65535)][int]$Port = 8790,
     [string]$PublicUrl = '',
+    [string]$ConfigFile = '',
     [switch]$InitializeKey,
     [switch]$ShowKeys
 )
 $ErrorActionPreference = 'Stop'
+if ($ConfigFile) {
+    if (Test-Path -LiteralPath $ConfigFile -PathType Container) { $ConfigFile = Join-Path $ConfigFile 'Config.properties' }
+    if (-not (Test-Path -LiteralPath $ConfigFile -PathType Leaf)) { throw "Config.properties not found: $ConfigFile" }
+    $env:NRO_ADMIN_CONFIG = (Resolve-Path -LiteralPath $ConfigFile).Path
+}
 $keyFolder = if ($env:NRO_ADMIN_KEY_DIR) { $env:NRO_ADMIN_KEY_DIR } else { $PSScriptRoot }
 if (-not (Test-Path -LiteralPath $keyFolder -PathType Container)) { New-Item -ItemType Directory -Path $keyFolder | Out-Null }
 $keyFiles = @((Join-Path $keyFolder '.panel-key-1'), (Join-Path $keyFolder '.panel-key-2'))
@@ -44,6 +50,9 @@ if ($PublicUrl) { Write-Host ('Public URL: ' + $PublicUrl) }
 if ($ShowKeys) { return }
 $php = Get-Command php -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $php) { throw 'PHP 8.1+ (pdo_mysql, mbstring) must be on PATH. Use the Laragon terminal.' }
+$resolvedConfig = & $php.Source -r 'try { require $argv[1]; echo PanelPaths::configFile(); } catch (Throwable $error) { fwrite(STDERR, $error->getMessage()); exit(1); }' "$PSScriptRoot/PanelPaths.php"
+if ($LASTEXITCODE -ne 0) { throw 'Cannot locate database config. Start with -ConfigFile pointing to the actual Config.properties file.' }
+Write-Host ('Database config: ' + $resolvedConfig)
 $env:NRO_PANEL_PORT = [string]$Port
 $env:NRO_ADMIN_PUBLIC_URL = $PublicUrl
 & $php.Source -d display_errors=0 -S "127.0.0.1:$Port" -t "$PSScriptRoot/public" "$PSScriptRoot/router.php"

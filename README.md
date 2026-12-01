@@ -144,6 +144,18 @@ HTTP test cần PHP server cổng 18790 với `NRO_ADMIN_KEY_DIR` trỏ vào th�
 
 ## Đường dẫn sau khi chuyển web ra thư mục NRO
 
-`PanelPaths.php` tìm server theo hai bố cục: `NRO/webadmin_update` với `NRO/NRONG_source/SRC_NRO`, hoặc web đặt cạnh `SRC_NRO`. Ưu tiên server nằm cạnh web nếu cả hai cùng tồn tại. `NRO_ADMIN_CONFIG` vẫn có thể chọn file cấu hình riêng; nếu đã đặt biến này nhưng file không tồn tại, web báo đúng đường dẫn thay vì âm thầm chọn database khác.
+`PanelPaths.php` tìm server theo hai bố cục: `NRO/webadmin_update` với `NRO/NRONG_source/SRC_NRO`, hoặc web đặt cạnh `SRC_NRO`. Ưu tiên đường dẫn VPS `C:/NROServer/site/NRONG_source/SRC_NRO` nếu có Config.properties tại đó; sau đó mới thử các bố cục tương đối. `NRO_ADMIN_CONFIG` vẫn có thể chọn file cấu hình riêng; nếu đã đặt biến này nhưng file không tồn tại, web báo đúng đường dẫn thay vì âm thầm chọn database khác.
 
-Không cần sao chép file cấu hình chứa thông tin database vào web. Sau khi cập nhật code, dừng/mở lại `webadmin_update/run.bat`, tải lại trang. Kiểm tra hồi quy đường dẫn: `php webadmin_update/tests/paths.php` (8 trường hợp).
+Không cần sao chép file cấu hình chứa thông tin database vào web. Sau khi cập nhật code, dừng/mở lại `webadmin_update/run.bat`, tải lại trang. Kiểm tra hồi quy đường dẫn: `php webadmin_update/tests/paths.php` (11 trường hợp).
+
+## Cố định cấu hình trên VPS C:\NROServer
+
+Đường dẫn được cung cấp cho bản triển khai này: `C:\NROServer\site\NRONG_source\SRC_NRO\Config.properties`. Bản mới tự nhận đường dẫn đó nếu file tồn tại. Có thể chọn trực tiếp, từ cửa sổ PowerShell đang đứng trong thư mục webadmin_update:
+
+```powershell
+.\run.bat -ConfigFile "C:\NROServer\site\NRONG_source\SRC_NRO\Config.properties"
+```
+
+Nếu dùng ngrok, giữ thêm `-PublicUrl` của bạn. `-ConfigFile` cũng nhận thư mục SRC_NRO và tự nối tên Config.properties. Cửa sổ chạy web in `Database config:` với đường dẫn thực đã chọn, trước khi mở cổng web. Nếu file không có, launcher dừng và báo rõ đường dẫn, không tự kết nối database khác khi đã chọn file trực tiếp.
+
+Cập nhật `PanelPaths.php` và `run.ps1` từ bản sửa sang thư mục webadmin_update trên VPS, dừng cửa sổ PHP cũ, chạy lại lệnh trên rồi tải lại trang. Không cần sửa Config.properties, web cũ hoặc SRC_NRO. Việc kiểm thử trong workspace xác nhận giải quyết đường dẫn; không xác nhận kết nối MySQL trên VPS khi VPS không được truy cập từ workspace.

@@ -6,8 +6,7 @@ trait AdminOperations {
         $allowed = ['control','maintenance','notice','account','mobs','giftcodes','security/review','accounts/create'];
         if (!in_array($action, $allowed, true)) throw new PanelError('Thao tác quản trị không hợp lệ.');
         if ($input !== null) $input['admin'] = 'Quản trị ' . (int) ($_SESSION['admin_user'] ?? 0);
-        $result = $this->bridge('admin/' . $action, $input);
-        if ($result === null) throw new PanelError('Tính năng cần API quản trị mới. Build và khởi động lại server game một lần bằng bản cập nhật này, rồi làm mới web.', 409);
+        $result = $this->bridge('admin/' . $action, $input, true);
         return $result;
     }
 

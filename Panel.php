@@ -669,9 +669,13 @@ final class Panel {
         }
     }
 
-    private function bridge(string $path, ?array $body = null): ?array {
-        $key = trim((string) (@file_get_contents(PanelPaths::bridgeKeyFile()) ?: ''));
-        if (strlen($key) !== 48) {
+    private function bridge(string $path, ?array $body = null, bool $required = false): ?array {
+        $keyFile = PanelPaths::bridgeKeyFile();
+        $key = trim((string) (@file_get_contents($keyFile) ?: ''));
+        if (!preg_match('/^[0-9a-f]{48}$/D', $key)) {
+            if ($required) throw new PanelError($key === ''
+                ? 'Chưa đọc được khóa API nội bộ. Chạy game bằng webadmin_update/start-game.bat để bật API với đúng file khóa. Đây không phải hai mã đăng nhập web.'
+                : 'File khóa API nội bộ không hợp lệ. Kiểm tra NRO_GAME_ADMIN_KEYFILE; không dùng hai mã đăng nhập web thay khóa game.', 503);
             return null;
         }
         $http = ['timeout' => str_starts_with($path, 'admin/') ? 30.0 : 2.0, 'ignore_errors' => true, 'follow_location' => 0,
@@ -682,12 +686,17 @@ final class Panel {
         }
         $port = self::number(getenv('NRO_GAME_ADMIN_PORT') ?: '8788', 1024, 65535);
         $result = @file_get_contents("http://127.0.0.1:{$port}/{$path}", false, stream_context_create(['http' => $http]));
-        if ($result === false || !preg_match('/^HTTP\/\S+ (\d+)/', $http_response_header[0] ?? '', $match)
-            || (int) $match[1] === 404) {
+        if ($result === false || !preg_match('/^HTTP\/\S+ (\d+)/', $http_response_header[0] ?? '', $match)) {
+            if ($required) throw new PanelError("Không kết nối được API game tại 127.0.0.1:{$port}. Game đang chạy chưa có nghĩa API đã bật. Kiểm tra console có dòng 'NRO admin bridge listening', hoặc dùng webadmin_update/start-game.bat.", 503);
+            return null;
+        }
+        if ((int) $match[1] === 404) {
+            if ($required) throw new PanelError('API đang chạy chưa có chức năng mới. run-power-v2.bat build lại từ SRC_NRO/src; nếu source cũ, JAR mới chép vào SRC_NRO sẽ không được dùng. Dùng start-game.bat để chạy trực tiếp JAR cập nhật, hoặc cập nhật đầy đủ source trước khi build.', 409);
             return null;
         }
         $decoded = json_decode($result, true);
         if (!is_array($decoded) || (int) $match[1] !== 200) {
+            if ($required && (int) $match[1] === 403) throw new PanelError('API game từ chối xác thực: khóa nội bộ, tên database hoặc cổng game của web chưa khớp tiến trình server. Chạy check-api.ps1 để kiểm tra; giữ ConfigFile trỏ đúng server đang chạy.', 409);
             throw new PanelError($decoded['error'] ?? 'Game server chưa trả lời thao tác live.', 409);
         }
         return $decoded;

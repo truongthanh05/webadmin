@@ -33,6 +33,12 @@ try {
     checkPath(PanelPaths::configFile() === realpath($root . '/SRC_NRO/Config.properties'),'explicit configuration override preserved');
     checkPath(PanelPaths::serverDirectory() === realpath($root . '/SRC_NRO'),'explicit config also selects server directory for icons and bridge');
     checkPath(PanelPaths::iconDirectory() === realpath($root . '/SRC_NRO') . '/data/icon','icons follow explicitly selected server');
+    $oldKeyOverride = getenv('NRO_GAME_ADMIN_KEYFILE');
+    putenv('NRO_GAME_ADMIN_KEYFILE');
+    checkPath(PanelPaths::bridgeKeyFile() === realpath($root . '/SRC_NRO') . '/.admin-bridge.key','standalone game key follows server when original web key is absent');
+    mkdir($root . '/web'); file_put_contents($root . '/web/.panel-key',str_repeat('a',48));
+    checkPath(PanelPaths::bridgeKeyFile() === realpath($root) . '/web/.panel-key','original game key keeps priority for legacy launcher');
+    putenv($oldKeyOverride === false ? 'NRO_GAME_ADMIN_KEYFILE' : 'NRO_GAME_ADMIN_KEYFILE=' . $oldKeyOverride);
     putenv('NRO_ADMIN_CONFIG=' . $root . '/missing.properties');
     try { PanelPaths::configFile(); throw new LogicException('Missing override unexpectedly accepted'); }
     catch (RuntimeException $error) {
@@ -43,6 +49,6 @@ try {
 } finally {
     putenv($previous === false ? 'NRO_ADMIN_CONFIG' : 'NRO_ADMIN_CONFIG=' . $previous);
     // Remove only this test's own known fixture files/directories.
-    foreach (['SRC_NRO/Config.properties','NRONG_source/SRC_NRO/Config.properties','vps/site/NRONG_source/SRC_NRO/Config.properties'] as $name) if (is_file($root.'/'.$name)) unlink($root.'/'.$name);
-    foreach (['vps/site/NRONG_source/SRC_NRO','vps/site/NRONG_source','vps/site','vps','NRONG_source/webadmin_update','NRONG_source/SRC_NRO','NRONG_source','SRC_NRO','webadmin_update',''] as $name) if (is_dir($root . ($name === '' ? '' : '/'.$name))) rmdir($root . ($name === '' ? '' : '/'.$name));
+    foreach (['SRC_NRO/Config.properties','NRONG_source/SRC_NRO/Config.properties','vps/site/NRONG_source/SRC_NRO/Config.properties','web/.panel-key'] as $name) if (is_file($root.'/'.$name)) unlink($root.'/'.$name);
+    foreach (['vps/site/NRONG_source/SRC_NRO','vps/site/NRONG_source','vps/site','vps','NRONG_source/webadmin_update','NRONG_source/SRC_NRO','NRONG_source','SRC_NRO','webadmin_update','web',''] as $name) if (is_dir($root . ($name === '' ? '' : '/'.$name))) rmdir($root . ($name === '' ? '' : '/'.$name));
 }

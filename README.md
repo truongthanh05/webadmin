@@ -201,7 +201,7 @@ Menu có thêm **Quái theo map**, **Thông báo & bảo trì**, **Vi phạm & I
 ### Cài bản cập nhật
 
 1. Thay mã web trong `webadmin_update` bằng bản mới; giữ `.panel-key-1`, `.panel-key-2` và `.runtime` đang dùng.
-2. Build server từ `SRC_NRO/build-power-v2.ps1`, triển khai JAR mới và khởi động lại server game **một lần**. Bản cũ chỉ có API cấp đồ sẽ báo cần cập nhật API khi mở các màn hình mới. Không sửa `NRONG_source/web`.
+2. Chép JAR mới cạnh `SRC_NRO/Config.properties`, khởi động lại bằng `webadmin_update/start-game.bat -ConfigFile <đường dẫn đầy đủ>` **một lần**. Script kiểm tra JAR có API vận hành và truyền đúng khóa nội bộ cho Java. Nếu muốn build từ source, phải cập nhật đầy đủ `SRC_NRO/src` trước khi dùng `run-power-v2.bat`, vì file BAT đó luôn build lại source và dùng JAR ở `outputs/nm_td_v2`, không dùng JAR chép trong `SRC_NRO`. Không sửa `NRONG_source/web`.
 3. Server tự tạo các bảng `admin_control`, `admin_ip_activity`, `admin_security_cases`, `admin_ip_exceptions`, `admin_mob_overrides`, `admin_giftcode_meta`, `admin_giftcode_claims`. Tài khoản DB cần quyền CREATE cho lần cài này. Nếu không khởi tạo được kiểm soát đăng nhập, bản server mới chưa mở cổng game.
 4. Build lại Unity từ `NRONG_Sever`: đã cập nhật Controller, GameCanvas, Session_ME, Session_ME2 của cả Game1/Game2. Client mới nhận gói đăng xuất chủ động, ngừng tự đăng nhập và về màn hình nhập tài khoản với lý do. Client EXE cũ vẫn bị server ngắt và chặn vào lại, nhưng có thể hiện thông báo mất kết nối cũ.
 5. Chạy `webadmin_update/run.ps1 -ConfigFile 'C:\NROServer\site\NRONG_source\SRC_NRO\Config.properties'`. Với ngrok, thêm `-PublicUrl https://TEN-MIEN-CUA-BAN.ngrok-free.app` như cách chạy trước. Cổng bridge tiếp tục chỉ lắng nghe trên 127.0.0.1, không đưa cổng 8788 ra tunnel.
@@ -237,3 +237,11 @@ Mỗi nhân vật nhận mỗi mã một lần, giữ cả lịch sử code cũ 
 - `tests/operations.php`: quota đăng ký khi game tắt, cửa sổ 7 ngày, danh sách vi phạm, IPv6 và nguồn IP tunnel.
 - `tests/operations_browser.py`: trình duyệt → web PHP → bridge Java thật → MySQL test; thao tác cả 4 màn hình, bảo trì/mở lại, chỉnh HP, tạo/tạm dừng giftcode, xử lý/mở lại hồ sơ; kiểm tra màn hình nhỏ và lỗi JavaScript.
 - Các fixture chỉ dùng schema test riêng, không nhập dữ liệu tài khoản thật và không khởi động thế giới game production. Cần kiểm tra lần cuối bằng client Unity đã build lại sau khi triển khai VPS.
+
+### Sửa lỗi game chạy nhưng các mục mới báo thiếu API
+
+`DB ... · Game đang chạy` chỉ xác nhận truy cập database và cổng game. Nó chưa xác nhận API vận hành. Chạy `check-api.ps1 -ConfigFile <file>` để kiểm tra tiến trình đang chạy; chạy `start-game.bat -ConfigFile <file> -CheckOnly` để kiểm tra riêng JAR trên đĩa.
+
+Web phân biệt: chưa đọc được khóa nội bộ, không kết nối được cổng API, xác thực không khớp, hoặc JAR đang chạy chưa có route mới. Khóa dùng lại `NRONG_source/web/.panel-key` nếu có; khi không có web cũ, launcher tạo `SRC_NRO/.admin-bridge.key` và web đọc cùng file. Biến `NRO_GAME_ADMIN_KEYFILE` vẫn là override rõ ràng nếu bạn đã tự cấu hình; hai tiến trình cần cùng giá trị. Không dùng mã đăng nhập web làm khóa nội bộ.
+
+`tests/bridge_startup.py` kiểm tra launcher bằng JVM giả lập, JAR có/không có API, quy tắc chọn khóa, thư mục chạy theo config, tránh mở hai game cùng cổng và các loại lỗi bridge; không mở game hoặc database thật.

@@ -7,14 +7,28 @@ Mã đã sửa tại `C:\NRO\webadmin_update`, API tại `NRONG_source/SRC_NRO`,
 1. Sao lưu JAR đang chạy và database, rồi dừng game để thay JAR một lần.
 2. Dùng `server/SRC_NRO-power-v2.jar` trong ZIP thay JAR game đang chạy cạnh `Config.properties`. Giữ cấu hình, `data`, `database`, `lib` hiện có.
 3. Copy các file trong `webadmin_update` vào thư mục webadmin_update trên VPS. Giữ mã `.panel-key-1`, `.panel-key-2` và thư mục `.runtime` hiện có. ZIP không chứa khóa hoặc dữ liệu tài khoản thật.
-4. Chạy game từ đúng thư mục có Config.properties như trước. Bridge dùng `NRO_GAME_ADMIN_KEYFILE` đang có; cổng mặc định 8788 chỉ ở 127.0.0.1. Nếu chạy JAR trực tiếp, cần truyền cùng biến môi trường keyfile trước khi mở game. Server tự thêm các bảng admin và giữ nguyên các bảng game hiện tại.
-5. Chạy web:
+4. Trong thư mục `webadmin_update`, mở game bằng lệnh dưới. Script kiểm tra JAR có API mới, dùng đúng thư mục Config.properties và tự truyền khóa nội bộ cho Java. Chờ console hiện `NRO admin bridge listening on 127.0.0.1:8788`.
 
 ```powershell
-.\run.ps1 -ConfigFile 'C:\NROServer\site\NRONG_source\SRC_NRO\Config.properties'
+.\start-game.bat -ConfigFile "C:\NROServer\site\NRONG_source\SRC_NRO\Config.properties"
 ```
 
-Nếu chia sẻ ngrok, dùng `-PublicUrl 'https://TEN-MIEN-CUA-BAN.ngrok-free.app'`. Mỗi người tiếp tục đăng nhập bằng một trong hai mã riêng của web.
+**Chú ý:** `run-power-v2.bat` luôn build lại `SRC_NRO/src` và chạy JAR tại `NRONG_source/outputs/nm_td_v2`, không dùng JAR bạn chép cạnh Config.properties. Nếu source trên VPS chưa được cập nhật đầy đủ, chạy file BAT cũ sẽ build lại API cũ. `start-game.bat` mới chạy trực tiếp JAR được chọn và không build lại. Khóa nội bộ dùng file `NRONG_source/web/.panel-key` nếu đã có, hoặc `SRC_NRO/.admin-bridge.key` nếu chưa có; web chọn cùng quy tắc. Hai mã đăng nhập web được giữ riêng.
+5. Trong cửa sổ khác, chạy web:
+
+```powershell
+.\run.bat -PublicUrl "https://disjoin-bouncy-reversing.ngrok-free.dev" -ConfigFile "C:\NROServer\site\NRONG_source\SRC_NRO\Config.properties"
+```
+
+Đổi PublicUrl nếu tên miền ngrok đổi. Mỗi người tiếp tục đăng nhập bằng một trong hai mã riêng của web.
+
+Nếu cần kiểm tra trước khi dừng game đang chạy:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\check-api.ps1 -ConfigFile "C:\NROServer\site\NRONG_source\SRC_NRO\Config.properties"
+```
+
+Lệnh này không thay đổi dữ liệu. Nó kiểm tra xác thực và phiên bản API của **tiến trình đang chạy**. Để chỉ kiểm tra JAR trên đĩa, chạy `start-game.bat` với `-CheckOnly`; chế độ đó không khởi động game hoặc tạo khóa.
 
 6. Build lại Unity EXE từ project `NRONG_Sever` đã sửa. Phần client trong ZIP có 8 file nguồn, đồng bộ Game1/Game2. EXE mới nhận lệnh đăng xuất và về màn hình nhập tài khoản khi bảo trì/khóa. EXE cũ vẫn bị chặn ở server nhưng có thể hiện hộp thoại mất kết nối.
 

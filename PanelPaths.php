@@ -29,7 +29,10 @@ final class PanelPaths {
 
     public static function bridgeKeyFile(): string {
         $override = getenv('NRO_GAME_ADMIN_KEYFILE');
-        return $override !== false && $override !== '' ? $override : dirname(self::serverDirectory()) . '/web/.panel-key';
+        if ($override !== false && $override !== '') return $override;
+        $server = self::serverDirectory();
+        $legacy = dirname($server) . '/web/.panel-key';
+        return is_file($legacy) ? $legacy : $server . '/.admin-bridge.key';
     }
 
     public static function iconDirectory(): string {

@@ -92,7 +92,7 @@ try {
     if ($method === 'GET' && $path === '/api/icon') {
         session_write_close();
         $id = Panel::number($_GET['id'] ?? null, 0, 32767);
-        $root = dirname(__DIR__) . '/SRC_NRO/data/icon';
+        $root = PanelPaths::iconDirectory();
         foreach ([2, 3, 4, 1] as $zoom) {
             $file = "{$root}/x{$zoom}/{$id}.png";
             if (is_readable($file) && is_file($file)) {

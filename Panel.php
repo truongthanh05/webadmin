@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/PanelPaths.php';
+
 final class PanelError extends RuntimeException {
     public function __construct(string $message, public readonly int $status = 400) {
         parent::__construct($message);
@@ -33,9 +35,10 @@ final class Panel {
     public function __construct(private PDO $db, public readonly string $database, public readonly int $gamePort) {}
 
     public static function fromGameConfig(): self {
-        $configFile = getenv('NRO_ADMIN_CONFIG') ?: dirname(__DIR__) . '/SRC_NRO/Config.properties';
-        $cfg = parse_ini_file($configFile, false, INI_SCANNER_RAW);
-        if ($cfg === false) throw new PanelError('Không đọc được cấu hình database.', 503);
+        try { $configFile = PanelPaths::configFile(); }
+        catch (RuntimeException $error) { throw new PanelError($error->getMessage(), 503); }
+        $cfg = @parse_ini_file($configFile, false, INI_SCANNER_RAW);
+        if ($cfg === false) throw new PanelError('Không phân tích được file cấu hình database: ' . $configFile, 503);
         $name = $cfg['database.name'] ?? '';
         $host = $cfg['database.host'] ?? '';
         if (!preg_match('/^[a-zA-Z0-9_]+$/D', $name) || !in_array($host, ['localhost', '127.0.0.1', '::1'], true)) {
@@ -676,7 +679,7 @@ final class Panel {
     }
 
     private function bridge(string $path, ?array $body = null): ?array {
-        $key = trim((string) (@file_get_contents(dirname(__DIR__) . '/web/.panel-key') ?: ''));
+        $key = trim((string) (@file_get_contents(PanelPaths::bridgeKeyFile()) ?: ''));
         if (strlen($key) !== 48) {
             return null;
         }

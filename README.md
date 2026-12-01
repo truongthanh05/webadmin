@@ -1,10 +1,10 @@
 # NRO Admin Update
 
-Bản phát triển riêng từ `../web`, đối chiếu schema **65 bảng** trong `b_new.sql`. Không thay đổi các tệp trong `web` và không import dump vào database game. `schema-reference.json` chỉ lưu cấu trúc cột, không chứa tài khoản, mật khẩu hay dữ liệu người chơi trong dump.
+Bản phát triển riêng từ `../NRONG_source/web`, đối chiếu schema **65 bảng** trong `b_new.sql`. Không thay đổi các tệp trong `web` và không import dump vào database game. `schema-reference.json` chỉ lưu cấu trúc cột, không chứa tài khoản, mật khẩu hay dữ liệu người chơi trong dump.
 
 ## Chạy độc lập — hai người, mỗi người một mã
 
-Không thay đổi `SRC_NRO`, launcher game hay `web` cũ. Chạy `NRONG_source/webadmin_update/run.bat` riêng để mở web. Cửa sổ này in **USER 1 KEY** và **USER 2 KEY**. Mỗi người chỉ nhập **một mã của mình**, không phải nhập cả hai.
+Không thay đổi `SRC_NRO`, launcher game hay `web` cũ. Chạy `C:/NRO/webadmin_update/run.bat` riêng để mở web. Cửa sổ này in **USER 1 KEY** và **USER 2 KEY**. Mỗi người chỉ nhập **một mã của mình**, không phải nhập cả hai.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\webadmin_update\run.ps1
@@ -19,7 +19,7 @@ Vào **http://127.0.0.1:8790**. Xem lại mã mà không mở server web bằng 
 - Thay mã của một người trong tệp tương ứng sẽ vô hiệu phiên của người đó mà không ảnh hưởng người còn lại. Mã phải gồm 48 ký tự hex thường, hai mã khác nhau. Dừng panel trước khi đổi tệp; có thể đổi tên tệp mã rồi chạy lại để tạo mã ngẫu nhiên mới.
 - Trang và lịch sử hiển thị Quản trị 1/2 để phân biệt người thao tác. Không đưa các tệp mã và `.runtime` vào Git.
 
-PHP cần 8.1+, `pdo_mysql`, `mbstring` và sessions. Web đọc MySQL local từ `../SRC_NRO/Config.properties` và icon game từ dữ liệu có sẵn. Cầu nối live, nếu server đang cung cấp, chỉ được đọc/dùng theo cơ chế cũ; nó vẫn có khóa riêng `web/.panel-key`. Bản mới không sửa hoặc yêu cầu đổi code game. `NRO_ADMIN_CONFIG` có thể chỉ định một tệp cấu hình riêng khi cần.
+PHP cần 8.1+, `pdo_mysql`, `mbstring` và sessions. Khi đặt web ở `C:/NRO/webadmin_update`, web tự tìm cấu hình tại `../NRONG_source/SRC_NRO/Config.properties`, dùng đúng cấu hình MySQL như web cũ. Nếu đặt web cạnh thư mục `SRC_NRO` như bố cục cũ, đường dẫn `../SRC_NRO/Config.properties` vẫn được hỗ trợ. Icon và khóa cầu nối được lấy theo cùng thư mục server đã tìm thấy; không phụ thuộc thư mục đang đứng khi chạy lệnh. Cầu nối live, nếu server đang cung cấp, chỉ được đọc/dùng theo cơ chế cũ; nó vẫn có khóa riêng `web/.panel-key`. Bản mới không sửa hoặc yêu cầu đổi code game. `NRO_ADMIN_CONFIG` có thể chỉ định một tệp cấu hình riêng khi cần.
 
 ## Dùng ngrok cho người khác test chung
 
@@ -83,7 +83,7 @@ Giữ danh mục, ảnh icon, option mặc định và option shop của bản c
 
 - Tạo mẫu mới hoặc sao chép dòng; option nằm ở `item_template_option`, sửa riêng trong danh sách bảng. Sao chép một dòng mẫu không tự sao chép các dòng option/shop/part.
 - Cải trang là **TYPE=5**. `head/body/leg` là ID part, `icon_id` là ID ảnh; chúng không phải cùng một ID.
-- Sửa part/ảnh avatar ở `part`, `head_avatar`. Ảnh icon, layout 33 pose, shader/aura phải có sẵn hoặc được tích hợp riêng trên server và client theo `../docs/CAITRANG.md`. Những bộ đăng ký bằng Java có thể gán lại part khi server khởi động.
+- Sửa part/ảnh avatar ở `part`, `head_avatar`. Ảnh icon, layout 33 pose, shader/aura phải có sẵn hoặc được tích hợp riêng trên server và client theo `../NRONG_source/docs/CAITRANG.md`. Những bộ đăng ký bằng Java có thể gán lại part khi server khởi động.
 - Trong Tài khoản & nhân vật: nút **Cấp vật phẩm / cải trang** tìm ô trống đầu tiên trong túi/rương, chọn ID, số lượng và option riêng; để trống option thì lấy option mặc định của mẫu. Không ghi đè món đang có. Hết ô trống thì báo lỗi.
 - Có thể sửa số lượng và option của món đang sở hữu, hoặc xóa cả cải trang ở bản mới; giữ vị trí các ô khác. Dừng game trước khi chỉnh kho, đăng nhập lại để nhận.
 
@@ -141,3 +141,9 @@ python webadmin_update/tests/auth_race.py
 ```
 
 HTTP test cần PHP server cổng 18790 với `NRO_ADMIN_KEY_DIR` trỏ vào thư mục chứa hai mã **test riêng**, `NRO_ADMIN_RUNTIME` trỏ vào thư mục phiên test và `NRO_ADMIN_PUBLIC_URL=https://test-admin.ngrok-free.app`. Dùng `python webadmin_update/tests/http_checks.py --key-dir <thu-muc-ma-test>`. Kiểm thử này không gọi API ghi database.
+
+## Đường dẫn sau khi chuyển web ra thư mục NRO
+
+`PanelPaths.php` tìm server theo hai bố cục: `NRO/webadmin_update` với `NRO/NRONG_source/SRC_NRO`, hoặc web đặt cạnh `SRC_NRO`. Ưu tiên server nằm cạnh web nếu cả hai cùng tồn tại. `NRO_ADMIN_CONFIG` vẫn có thể chọn file cấu hình riêng; nếu đã đặt biến này nhưng file không tồn tại, web báo đúng đường dẫn thay vì âm thầm chọn database khác.
+
+Không cần sao chép file cấu hình chứa thông tin database vào web. Sau khi cập nhật code, dừng/mở lại `webadmin_update/run.bat`, tải lại trang. Kiểm tra hồi quy đường dẫn: `php webadmin_update/tests/paths.php` (8 trường hợp).

@@ -1,5 +1,7 @@
 # NRO Admin Update
 
+Bản sửa mới nhất ngày 02/12 gồm biên nhận khóa tài khoản và sửa kết nối lại Unity khi đổi tài khoản/“Chơi mới”. Cần cập nhật cả Java, web và **build lại EXE từ `NRONG_Sever`**. Hướng dẫn triển khai và giới hạn kiểm thử tại [DEPLOY_OPERATIONS.md](DEPLOY_OPERATIONS.md).
+
 Bản phát triển riêng từ `../NRONG_source/web`, đối chiếu schema **65 bảng** trong `b_new.sql`. Không thay đổi các tệp trong `web` và không import dump vào database game. `schema-reference.json` chỉ lưu cấu trúc cột, không chứa tài khoản, mật khẩu hay dữ liệu người chơi trong dump.
 
 ## Chạy độc lập — hai người, mỗi người một mã

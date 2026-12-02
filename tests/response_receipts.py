@@ -19,6 +19,9 @@ class Bridge(BaseHTTPRequestHandler):
         with sqlite3.connect(DB) as db:
             if self.path=='/items/give':
                 db.execute('INSERT INTO admin_item_grants VALUES(?,?,?,?,?,?)',(body['requestId'],body['id'],json.dumps(body),'applied',None,None))
+            elif self.path=='/admin/account':
+                assert body['id']==100 and body['ban']==1 and body['active']==1
+                db.execute('INSERT INTO admin_operation_receipts VALUES(?,?,?,?,?)',(body['requestId'],'account','completed',json.dumps({'kicked':1,'message':'ban completed'}),None))
             else:
                 db.execute('INSERT INTO admin_operation_receipts VALUES(?,?,?,?,?)',(body['requestId'],'maintenance','completed',json.dumps({'maintenance':True,'maintenanceUntil':1770000000000,'kicked':3}),None))
         if self.path=='/items/give':time.sleep(5.6)
@@ -38,6 +41,6 @@ env=os.environ.copy();env.update(NRO_RESPONSE_SQLITE=str(DB),NRO_GAME_ADMIN_KEYF
 try:
     result=subprocess.run(['php',str(ROOT/'tests/response_receipts.php'),str(game.getsockname()[1])],env=env,capture_output=True,text=True,check=True)
     print(result.stdout)
-    assert calls==['/items/give','/admin/maintenance'],'A response retry must never resend a mutation automatically'
+    assert calls==['/items/give','/admin/maintenance','/admin/account'],'A response retry must never resend a mutation automatically'
     print(json.dumps({'mutationPosts':len(calls),'automaticDuplicatePosts':0,'realDatabaseUsed':False}))
 finally:bridge.shutdown();bridge.server_close();stop.set();game.close()

@@ -90,6 +90,29 @@ function mutationAttempt(key, body) {
 }
 function clearMutation(key) { try { sessionStorage.removeItem('nro-pending-' + key); } catch { } }
 
+const accountEditsInMemory = new Map();
+async function submitAccountEdit(values, pending) {
+  const body = {id: Number(values.id), active: Number(values.active), ban: Number(values.ban), password: values.password || ''};
+  const key = 'account-' + body.id;
+  let attempt;
+  if (body.password) {
+    // A password must not be stored in sessionStorage as part of a retry signature.
+    const signature = JSON.stringify(body), saved = accountEditsInMemory.get(key);
+    attempt = saved?.signature === signature ? saved : {signature, requestId: newGrantId()};
+    accountEditsInMemory.set(key, attempt);
+  } else attempt = mutationAttempt(key, body);
+  let result;
+  try { result = await api('accounts/edit', {...body, requestId: attempt.requestId}); }
+  catch (error) {
+    if (!error.uncertain) throw error;
+    result = {requestId: attempt.requestId, commandState: 'unconfirmed', message: error.message};
+  }
+  if (result.commandState) result = await awaitReceipt('operations/receipt?requestId=' + attempt.requestId, 'commandState', result, pending);
+  if (!result.commandState || ['completed','failed'].includes(result.commandState)) { clearMutation(key); accountEditsInMemory.delete(key); }
+  if (result.commandState === 'failed') throw new Error(result.message);
+  return result;
+}
+
 async function awaitReceipt(path, field, initial, pending, attempts = 120, accepted = []) {
   let result = initial;
   for (let i = 0; i < attempts; i++) {
@@ -899,11 +922,13 @@ bindForm('account-form', async () => {
   const values = byId('account-form').elements;
   const body = {username: values.username.value, password: values.password.value};
   if (state.account) Object.assign(body, {id: state.account.id, active: Number(values.active.checked), ban: Number(values.ban.checked)});
-  const result = await api('accounts/' + (state.account ? 'edit' : 'create'), body);
+  const result = state.account ? await submitAccountEdit(body, async () => message('Server đang lưu và ngắt phiên tài khoản. Đang kiểm tra biên nhận…', false, byId('account-form').querySelector('[data-error]')))
+    : await api('accounts/create', body);
+  if (result.commandState && result.commandState !== 'completed') { message(result.message, false, byId('account-form').querySelector('[data-error]')); return; }
   byId('account-dialog').close();
   if (!state.account) byId('account-search').elements.q.value = body.username;
   message(result.message);
-  await readAccounts();
+  try { await readAccounts(); } catch { message('Đã lưu tài khoản. Bấm Làm mới để tải lại danh sách.'); }
 });
 bindForm('stats-form', async () => {
   const form = byId('stats-form');

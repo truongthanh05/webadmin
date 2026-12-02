@@ -23,7 +23,7 @@ checkLive($panel->giveItem($body)['requestId']===$id(1),'retry preserves request
 $conflict=$body;$conflict['quantity']='3';rejectedLive(fn()=>$panel->giveItem($conflict),409,'conflicting replay propagated');
 rejectedLive(fn()=>$panel->giveItem($base+['requestId'=>$id(3)]),409,'missing API does not fall back to SQL');
 checkLive($panel->giveItem($base+['requestId'=>$id(4)])['deliveryState']==='queued','offline queue status retained');
-rejectedLive(fn()=>$panel->giveItem($base+['requestId'=>$id(5)]),409,'bridge error propagated without direct SQL fallback');
+checkLive($panel->giveItem($base+['requestId'=>$id(5)])['deliveryState']==='unconfirmed','bridge server error preserves uncertainty without direct SQL fallback');
 checkLive($panel->giveItem($base+['requestId'=>$id(6)])['deliveryState']==='failed','definite delivery failure retained');
 $defaults=$base;unset($defaults['options']);$defaults['requestId']=$id(7);
 checkLive($panel->giveItem($defaults)['deliveryState']==='applied','default item options supported');

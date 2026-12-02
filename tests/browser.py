@@ -84,7 +84,7 @@ try:
     screenshot('dashboard.png')
     if os.getenv('NRO_TEST_OPERATIONS') == '1':
         if os.getenv('NRO_TEST_RESPONSES') == '1':
-            evaluate("""window.responseDropPaths = new Set(['/api/player/give','/api/operations/maintenance','/api/operations/notice']);
+            evaluate("""window.responseDropPaths = new Set(['/api/player/give','/api/operations/maintenance','/api/operations/notice','/api/accounts/edit','/api/operations/security/review']);
             window.responseDrops = 0; window.givePostCount = 0; const responseFetch = window.fetch;
             window.fetch = async function(url, options) {
               const path = String(url); if (path === '/api/player/give' && options?.method === 'POST') window.givePostCount++;
@@ -104,8 +104,16 @@ try:
             assert evaluate('givePostCount') == 1, 'Lost response must not duplicate item submission'
             assert evaluate("document.getElementById('notice').hidden || !document.getElementById('notice').classList.contains('error')")
             screenshot('response-recovered-grant.png')
+            evaluate("api('accounts?q=100').then(({accounts})=>openAccount(accounts.find(a=>Number(a.id)===100)))")
+            wait("document.getElementById('account-dialog').open")
+            evaluate("document.querySelector('#account-form [name=ban]').checked=true;document.getElementById('account-form').requestSubmit()")
+            wait("!document.getElementById('account-dialog').open")
+            assert evaluate("document.getElementById('notice').hidden || !document.getElementById('notice').classList.contains('error')"), 'Completed ban cannot display a false error'
+            screenshot('response-recovered-ban.png')
         evaluate("window.confirm=()=>true; document.querySelector('[data-view=control]').click()")
         wait("document.getElementById('maintenance-state').textContent.includes('SERVER ĐANG MỞ')")
+        evaluate("document.querySelector('#quick-ban-form [name=id]').value='100';document.querySelector('#quick-ban-form [name=ban]').value='0';document.getElementById('quick-ban-form').requestSubmit()")
+        wait("document.getElementById('notice').textContent.includes('Đã lưu tài khoản')")
         evaluate("document.querySelector('#notice-form [name=message]').value='Test notice';document.getElementById('notice-form').requestSubmit()")
         wait("document.getElementById('notice-result').textContent.includes('Không có người nhận')")
         evaluate("document.querySelector('#maintenance-form [name=minutes]').value='1';document.getElementById('maintenance-form').requestSubmit()")
@@ -157,8 +165,8 @@ try:
         evaluate("api('logout', {})")
         assert not errors, json.dumps(errors,ensure_ascii=True)
         if os.getenv('NRO_TEST_RESPONSES') == '1':
-            assert evaluate('responseDrops') == 3, 'All three mutation responses should be lost and reconciled'
-        print(json.dumps({'operationsBrowser':'passed','javascriptErrors':len(errors),'views':4,'screenshots':5,'lostResponsesRecovered':3 if os.getenv('NRO_TEST_RESPONSES') == '1' else 0}))
+            assert evaluate('responseDrops') == 5, 'All five mutation responses should be lost and reconciled'
+        print(json.dumps({'operationsBrowser':'passed','javascriptErrors':len(errors),'views':5,'screenshots':6,'lostResponsesRecovered':5 if os.getenv('NRO_TEST_RESPONSES') == '1' else 0}))
         raise SystemExit(0)
     if os.getenv('NRO_TEST_LIVE_GIVE') == '1':
         wait("state.gameRunning===true")

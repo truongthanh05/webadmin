@@ -35,6 +35,21 @@ const reply = (raw, status=200) => async()=>({status,ok:status>=200&&status<300,
   check((await context.awaitReceipt('player/grant','deliveryState',{deliveryState:'unconfirmed'},null,2,['queued'])).deliveryState==='queued','durable queued item is a confirmed acceptance');
   context.fetch=reply('{"commandState":"unconfirmed"}');
   check((await context.awaitReceipt('operations/receipt','commandState',{commandState:'unconfirmed'},null,2)).commandState==='unconfirmed','missing acknowledgement is never labelled failed');
+  let accountPosts=0, accountReads=0, accountRequest;
+  context.fetch=async(path,options)=>{
+    if(options?.method==='POST') {accountPosts++;accountRequest=JSON.parse(options.body);return {status:200,ok:true,text:async()=>''};}
+    accountReads++;return {status:200,ok:true,text:async()=>JSON.stringify({commandState:'completed',kicked:1,message:'ban completed'})};
+  };
+  check((await context.submitAccountEdit({id:100,active:1,ban:1})).commandState==='completed'&&accountPosts===1&&accountReads===1,'ban response loss recovers receipt without another mutation');
+  context.fetch=reply('{"commandState":"unknown","message":"check account"}');
+  const password='private-test-password';
+  await context.submitAccountEdit({id:100,active:1,ban:0,password});
+  check(!Array.from(storage.values()).some(value=>value.includes(password)),'password edit never persists its password to browser session storage');
+  let passwordIds=[];
+  context.fetch=async(path,options)=>{passwordIds.push(JSON.parse(options.body).requestId);return {status:200,ok:true,text:async()=>'{"commandState":"unknown"}'};};
+  await context.submitAccountEdit({id:100,active:1,ban:0,password});
+  await context.submitAccountEdit({id:100,active:1,ban:0,password});
+  check(passwordIds[0]===passwordIds[1],'unconfirmed password edit retains one UUID in memory');
   const nodes={'maintenance-state':{textContent:'',classList:{toggle(){}}},'maintenance-open':{disabled:false}};
   context.byId=id=>nodes[id];context.opDate=value=>String(value);
   context.operationState={maintenanceOffset:240000,maintenance:{maintenanceUntil:Date.now()-180000,reason:'test'}};

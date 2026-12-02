@@ -82,7 +82,11 @@ final class Panel {
         $id = self::number($input['id'] ?? null, 1, 2_147_483_647);
         $active = self::number($input['active'] ?? null, 0, 1);
         $ban = self::number($input['ban'] ?? null, 0, 1);
-        if ($this->gameRunning()) return $this->operations('account', ['id' => $id, 'ban' => $ban, 'active' => $active, 'password' => ($input['password'] ?? '') === '' ? '' : self::password($input)]);
+        if ($this->gameRunning()) {
+            $body = ['id' => $id, 'ban' => $ban, 'active' => $active, 'password' => ($input['password'] ?? '') === '' ? '' : self::password($input)];
+            if (isset($input['requestId'])) $body['requestId'] = $input['requestId'];
+            return $this->operations('account', $body);
+        }
         return $this->transaction(function () use ($id, $active, $ban, $input): array {
             if (!$this->rows('SELECT id FROM account WHERE id=? FOR UPDATE', [$id])) {
                 throw new PanelError('Tài khoản không tồn tại.', 404);
@@ -678,7 +682,7 @@ final class Panel {
                 : 'File khóa API nội bộ không hợp lệ. Kiểm tra NRO_GAME_ADMIN_KEYFILE; không dùng hai mã đăng nhập web thay khóa game.', 503);
             return null;
         }
-        $quickReceipt = in_array($path, ['items/give', 'admin/maintenance', 'admin/notice'], true);
+        $quickReceipt = in_array($path, ['items/give', 'admin/maintenance', 'admin/notice', 'admin/account', 'admin/security/review'], true);
         $http = ['timeout' => $quickReceipt ? 5.0 : (str_starts_with($path, 'admin/') ? 30.0 : 3.0), 'ignore_errors' => true, 'follow_location' => 0,
             'header' => "X-Nro-Panel-Key: {$key}\r\nX-Nro-Database: {$this->database}\r\nX-Nro-Game-Port: {$this->gamePort}\r\n"];
         if ($body !== null) {
@@ -698,6 +702,7 @@ final class Panel {
         }
         $decoded = json_decode($result, true);
         if (!is_array($decoded) && $required && $body !== null) throw new PanelError('Phản hồi game chưa đầy đủ. Kiểm tra biên nhận trước khi tạo yêu cầu mới.', 503, true);
+        if ($required && $body !== null && (int) $match[1] >= 500) throw new PanelError('Server chưa xác nhận đầy đủ kết quả. Đang kiểm tra biên nhận trước khi gửi lượt khác.', 503, true);
         if (!is_array($decoded) || (int) $match[1] !== 200) {
             if ($required && (int) $match[1] === 403) throw new PanelError('API game từ chối xác thực: khóa nội bộ, tên database hoặc cổng game của web chưa khớp tiến trình server. Chạy check-api.ps1 để kiểm tra; giữ ConfigFile trỏ đúng server đang chạy.', 409);
             throw new PanelError($decoded['error'] ?? 'Game server chưa trả lời thao tác live.', 409);

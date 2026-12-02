@@ -18,4 +18,8 @@ $receipt=$panel->operationReceipt($cmd);
 responseCheck($receipt['commandState']==='completed'&&$receipt['kicked']===3,'maintenance reconciles receipt after empty HTTP response');
 responseCheck($panel->operationReceipt('00000000-0000-4000-8000-000000000103')['commandState']==='unconfirmed','missing receipt is not reported as a completed or failed operation');
 try{$panel->grantReceipt("' OR 1=1",200);throw new RuntimeException('invalid ID accepted');}catch(PanelError){responseCheck(true,'invalid receipt ID rejected');}
+$ban='00000000-0000-4000-8000-000000000104';
+try{$panel->editAccount(['requestId'=>$ban,'id'=>100,'ban'=>1,'active'=>1,'password'=>'']);throw new RuntimeException('empty account response accepted');}
+catch(PanelError $error){responseCheck($error->uncertain,'empty ban response remains uncertain while the receipt is checked');}
+responseCheck($panel->operationReceipt($ban)['commandState']==='completed'&&$panel->operationReceipt($ban)['kicked']===1,'ban recovers its completed receipt after losing the HTTP response');
 echo json_encode(['responseReceiptChecks'=>count($checks),'checks'=>$checks]),PHP_EOL;

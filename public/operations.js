@@ -106,7 +106,7 @@ opSubmit('quick-ban-form', async () => {
   const account = accounts.find(entry => Number(entry.id) === id);
   if (!account) throw new Error('Không tìm thấy ID tài khoản.');
   if (!confirm(`${ban ? 'Khóa và đăng xuất ngay' : 'Mở khóa'} tài khoản ${account.username} (#${id})?`)) return;
-  const result = await api('accounts/edit', {id, ban, active: Number(account.active), password: ''});
+  const result = await submitAccountEdit({id, ban, active: Number(account.active), password: ''}, async () => message('Server đang xử lý trạng thái tài khoản. Đang kiểm tra biên nhận…'));
   message(result.message);
 });
 
@@ -200,8 +200,10 @@ byId('security-search').elements.state.addEventListener('change', () => run(() =
 opSubmit('security-review-form', async () => {
   const form = byId('security-review-form').elements;
   if (form.action.value === 'ban' && !confirm('Khóa và đăng xuất ngay tài khoản trong hồ sơ này?')) return;
-  const result = await api('operations/security/review', {id: Number(operationState.case.id), action: form.action.value, note: form.note.value, days: Number(form.days.value)});
-  byId('security-dialog').close(); message(result.message); await readSecurity();
+  const result = await submitCommand('security/review', {id: Number(operationState.case.id), action: form.action.value, note: form.note.value, days: Number(form.days.value)}, async () => message('Server đang xử lý hồ sơ và phiên tài khoản…', false, byId('security-review-error')));
+  if (result.commandState && result.commandState !== 'completed') { message(result.message, false, byId('security-review-error')); return; }
+  byId('security-dialog').close(); message(result.message);
+  try { await readSecurity(); } catch { message('Đã xử lý hồ sơ. Bấm Làm mới để tải lại danh sách.'); }
 }, 'security-review-error');
 
 async function readGiftcodes() {

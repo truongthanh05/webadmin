@@ -2,6 +2,17 @@
 
 Mã đã sửa tại `C:\NRO\webadmin_update`, API tại `NRONG_source/SRC_NRO`, client tại `NRONG_Sever`. Bản JAR đã build ở `NRONG_source/outputs/nm_td_v2/SRC_NRO-power-v2.jar`.
 
+## Bản mới nhất: khóa tài khoản và kết nối lại · 02/12
+
+Gói `ADMIN_BAN_LOGOUT_FIX_20261202.zip` có ba phần: source Java, web và script Unity. Cập nhật Java/web theo các bước bên dưới. **Bản này cần build lại Unity EXE từ project `NRONG_Sever` và sử dụng bản EXE vừa xuất.** Chỉ cập nhật VPS không sửa được phần kết nối trong EXE cũ.
+
+- Khóa/mở tài khoản từ hộp sửa, khóa nhanh và khóa trong hồ sơ vi phạm đều trả biên nhận rồi thực thi trong worker. Khi phản hồi HTTP bị mất, web đọc cùng mã yêu cầu để xác nhận; không báo thất bại chỉ vì server đang chờ ngắt phiên.
+- Unity: đóng kết nối xóa hàng đợi và khóa mã hóa; callback/luồng đọc của socket cũ không được tác động socket mới. Áp dụng cả kết nối chính/phụ và Game1/Game2.
+- Đăng nhập và “Chơi mới” chờ kết nối bất đồng bộ; thông tin phiên bản/zoom được xếp trước gói đăng nhập. Nhánh chơi khách cũng mở kết nối khi cần.
+- Giữ nguyên IP trong `Management.cs`, Project Settings, hình ảnh, dữ liệu tài khoản đã lưu và bố cục menu. Gói không chứa hai file cấu hình Unity này.
+
+Đã biên dịch toàn bộ Java và Assembly-CSharp; kiểm thử socket mã hóa/reconnect 248 kiểm tra, handler đăng nhập/chơi mới 20 kiểm tra, server/biên nhận 39 kiểm tra, PHP phục hồi phản hồi 9 kiểm tra và JavaScript 16 kiểm tra. Trình duyệt phục hồi 5 phản hồi cố ý làm mất, không có lỗi JavaScript. Các bài kiểm thử dùng kết nối/database riêng; chưa xác nhận bằng EXE với tài khoản trên VPS.
+
 ## Đưa lên VPS · chỉ dùng run-power-v2.bat
 
 1. Dừng game cũ an toàn theo quy trình đang dùng, sao lưu source và database trước khi chép bản cập nhật.

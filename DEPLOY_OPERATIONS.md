@@ -1,36 +1,31 @@
-# Cập nhật webadmin và vận hành game · 01/12/2026
+# Cập nhật webadmin và vận hành game · 02/12/2026
 
 Mã đã sửa tại `C:\NRO\webadmin_update`, API tại `NRONG_source/SRC_NRO`, client tại `NRONG_Sever`. Bản JAR đã build ở `NRONG_source/outputs/nm_td_v2/SRC_NRO-power-v2.jar`.
 
-## Đưa lên VPS
+## Đưa lên VPS · chỉ dùng run-power-v2.bat
 
-1. Sao lưu JAR đang chạy và database, rồi dừng game để thay JAR một lần.
-2. Dùng `server/SRC_NRO-power-v2.jar` trong ZIP thay JAR game đang chạy cạnh `Config.properties`. Giữ cấu hình, `data`, `database`, `lib` hiện có.
-3. Copy các file trong `webadmin_update` vào thư mục webadmin_update trên VPS. Giữ mã `.panel-key-1`, `.panel-key-2` và thư mục `.runtime` hiện có. ZIP không chứa khóa hoặc dữ liệu tài khoản thật.
-4. Trong thư mục `webadmin_update`, mở game bằng lệnh dưới. Script kiểm tra JAR có API mới, dùng đúng thư mục Config.properties và tự truyền khóa nội bộ cho Java. Chờ console hiện `NRO admin bridge listening on 127.0.0.1:8788`.
-
-```powershell
-.\start-game.bat -ConfigFile "C:\NROServer\site\NRONG_source\SRC_NRO\Config.properties"
-```
-
-**Chú ý:** `run-power-v2.bat` luôn build lại `SRC_NRO/src` và chạy JAR tại `NRONG_source/outputs/nm_td_v2`, không dùng JAR bạn chép cạnh Config.properties. Nếu source trên VPS chưa được cập nhật đầy đủ, chạy file BAT cũ sẽ build lại API cũ. `start-game.bat` mới chạy trực tiếp JAR được chọn và không build lại. Khóa nội bộ dùng file `NRONG_source/web/.panel-key` nếu đã có, hoặc `SRC_NRO/.admin-bridge.key` nếu chưa có; web chọn cùng quy tắc. Hai mã đăng nhập web được giữ riêng.
-5. Trong cửa sổ khác, chạy web:
+1. Dừng game cũ an toàn theo quy trình đang dùng, sao lưu source và database trước khi chép bản cập nhật.
+2. Chép đè phần `NRONG_source/SRC_NRO` trong gói cập nhật vào `C:\NROServer\site\NRONG_source\SRC_NRO`. Cần cả source API trong `src`, `build-power-v2.ps1` và tệp `AdminBridgeStartup.ps1`, cùng class mới `src/server/AdminCommands.java`. Gói không chứa Config.properties, data, database, lib hay khóa riêng.
+3. Chép phần `webadmin_update` vào thư mục web đang dùng, ví dụ `C:\NROServer\site\web\webadmin`. Giữ các file mã đăng nhập và thư mục `.runtime` hiện có.
+4. **Mở đúng `C:\NROServer\site\NRONG_source\SRC_NRO\run-power-v2.bat` như trước.** Không phải chạy thêm launcher game khác, không cần chép JAR thủ công. File BAT tự build đầy đủ source, kiểm tra API mới và chạy game với khóa nội bộ dùng chung với web.
+5. Console trước khi chạy Java hiện `Admin API configured: 127.0.0.1:8788`; sau khi API mở thành công phải thấy `NRO admin bridge listening on 127.0.0.1:8788`.
+6. Chạy web trong cửa sổ riêng theo cách đang dùng:
 
 ```powershell
 .\run.bat -PublicUrl "https://disjoin-bouncy-reversing.ngrok-free.dev" -ConfigFile "C:\NROServer\site\NRONG_source\SRC_NRO\Config.properties"
 ```
 
-Đổi PublicUrl nếu tên miền ngrok đổi. Mỗi người tiếp tục đăng nhập bằng một trong hai mã riêng của web.
+Đổi PublicUrl nếu tên miền ngrok đổi. Hai người tiếp tục dùng hai mã web riêng. Bản sửa cách khởi động này không yêu cầu build lại Unity thêm lần nữa; EXE đã cập nhật tính năng đăng xuất chủ động vẫn dùng bình thường.
 
-Nếu cần kiểm tra trước khi dừng game đang chạy:
+### Launcher tự xử lý những gì
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\check-api.ps1 -ConfigFile "C:\NROServer\site\NRONG_source\SRC_NRO\Config.properties"
-```
+- Khóa nội bộ dùng lại `NRONG_source/web/.panel-key` nếu có. Nếu không có, tạo và giữ `SRC_NRO/.admin-bridge.key`; web đọc đúng cùng file. Không cần PHP hoặc launcher web cũ để mở game. Không in giá trị khóa nội bộ ra console.
+- Biến `NRO_GAME_ADMIN_KEYFILE` và `NRO_GAME_ADMIN_PORT` vẫn được tôn trọng nếu đã tự cấu hình. Override sai phải được sửa; launcher không âm thầm tắt API để chạy tiếp.
+- Kiểm tra cả cổng game và cổng API trước khi build để tránh mở hai tiến trình cùng lúc.
+- Nếu thiếu source API mới hoặc AdminPanelBridge còn là bản cũ, báo lỗi trước khi mở game; không ghi đè JAR tốt bằng bản thiếu API.
+- JAR tiếp tục nằm ở `NRONG_source/outputs/nm_td_v2/SRC_NRO-power-v2.jar`. Thay file sau khi build thành công, giữ nguyên bản đã xuất nếu build/startup bị lỗi.
 
-Lệnh này không thay đổi dữ liệu. Nó kiểm tra xác thực và phiên bản API của **tiến trình đang chạy**. Để chỉ kiểm tra JAR trên đĩa, chạy `start-game.bat` với `-CheckOnly`; chế độ đó không khởi động game hoặc tạo khóa.
-
-6. Build lại Unity EXE từ project `NRONG_Sever` đã sửa. Phần client trong ZIP có 8 file nguồn, đồng bộ Game1/Game2. EXE mới nhận lệnh đăng xuất và về màn hình nhập tài khoản khi bảo trì/khóa. EXE cũ vẫn bị chặn ở server nhưng có thể hiện hộp thoại mất kết nối.
+Nếu cần chẩn đoán API đang chạy, có thể dùng `check-api.ps1` trong thư mục web; đây chỉ là công cụ kiểm tra, không cần chạy để mở game hoặc web.
 
 ## Các mục mới
 
@@ -43,7 +38,18 @@ Lệnh này không thay đổi dữ liệu. Nó kiểm tra xác thực và phiê
 
 ## Kết quả kiểm tra
 
+- Kiểm thử trực tiếp run-power-v2.bat bằng javac/JAR thật và game giả lập: tạo/giữ khóa, độc lập PHP, khóa cũ và override, build lại lần hai, source thiếu API, cổng đang dùng và không ghi đè JAR tốt khi lỗi.
 - 54 kiểm tra server vận hành mới, 29 kiểm tra API cấp đồ cũ, 22 kiểm tra web cũ, 11 kiểm tra cầu nối cấp đồ, 10 kiểm tra PHP/IP: đạt trên database test riêng.
 - Trình duyệt đã thao tác qua PHP → API Java thật → database test tại cả 4 màn hình, không có lỗi JavaScript, có kiểm tra màn hình nhỏ.
 - Toàn bộ Java server và Assembly-CSharp của Unity biên dịch thành công; không thay IP trong Management.cs hoặc Project Settings của bạn.
 - Kiểm tra cuối trên VPS bằng EXE mới: thông báo, chỉnh HP quái, bảo trì một phút, khóa một tài khoản test, nhận một giftcode test. Dữ liệu và tiến trình game production không được dùng làm fixture kiểm thử tự động.
+
+## Bản sửa phản hồi và thông báo ngày 02/12
+
+Sau khi chép source và web, mở lại game bằng run-power-v2.bat, rồi chạy web/ngrok như hiện có. Server tự tạo bảng biên nhận mới. Bản sửa này không yêu cầu thay EXE Unity.
+
+Cấp đồ hiển thị trạng thái đã ghi nhận/chờ cấp và tự cập nhật khi đã nhận. Bảo trì trả mã yêu cầu trước, web theo dõi tới lúc hoàn tất; gửi lại cùng mã không thực thi thêm hoặc gia hạn bảo trì. Thông báo hiện hộp thoại có nút OK. Khi phản hồi chậm/rỗng, web đọc biên nhận để đối chiếu, không kết luận lỗi chỉ vì hết thời gian chờ.
+
+Nếu cập nhật một phần mà bỏ AdminCommands.java hoặc dùng AdminPanelBridge.java cũ, launcher sẽ dừng và báo thiếu API; cần chép đủ source đi kèm. Các file Config.properties, data, database, lib, mã đăng nhập web và khóa nội bộ vẫn dùng bản hiện có.
+
+Kiểm tra bản phản hồi: 27 kiểm tra server (bao gồm lỗi ghi socket không đếm thành công), 7 kiểm tra PHP hết giờ/phản hồi rỗng, 13 kiểm tra JavaScript và trình duyệt phục hồi cả ba phản hồi cố ý làm mất đều đạt. Các bộ 54 vận hành và 29 cấp đồ cũ vẫn đạt.

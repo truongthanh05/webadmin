@@ -5,7 +5,7 @@ require_once __DIR__ . '/PanelPaths.php';
 require_once __DIR__ . '/AdminOperations.php';
 
 final class PanelError extends RuntimeException {
-    public function __construct(string $message, public readonly int $status = 400) {
+    public function __construct(string $message, public readonly int $status = 400, public readonly bool $uncertain = false) {
         parent::__construct($message);
     }
 }
@@ -674,11 +674,12 @@ final class Panel {
         $key = trim((string) (@file_get_contents($keyFile) ?: ''));
         if (!preg_match('/^[0-9a-f]{48}$/D', $key)) {
             if ($required) throw new PanelError($key === ''
-                ? 'Chưa đọc được khóa API nội bộ. Chạy game bằng webadmin_update/start-game.bat để bật API với đúng file khóa. Đây không phải hai mã đăng nhập web.'
+                ? 'Chưa đọc được khóa API nội bộ. Cập nhật SRC_NRO rồi chạy lại run-power-v2.bat để tự bật API và tạo khóa dùng chung. Đây không phải hai mã đăng nhập web.'
                 : 'File khóa API nội bộ không hợp lệ. Kiểm tra NRO_GAME_ADMIN_KEYFILE; không dùng hai mã đăng nhập web thay khóa game.', 503);
             return null;
         }
-        $http = ['timeout' => str_starts_with($path, 'admin/') ? 30.0 : 2.0, 'ignore_errors' => true, 'follow_location' => 0,
+        $quickReceipt = in_array($path, ['items/give', 'admin/maintenance', 'admin/notice'], true);
+        $http = ['timeout' => $quickReceipt ? 5.0 : (str_starts_with($path, 'admin/') ? 30.0 : 3.0), 'ignore_errors' => true, 'follow_location' => 0,
             'header' => "X-Nro-Panel-Key: {$key}\r\nX-Nro-Database: {$this->database}\r\nX-Nro-Game-Port: {$this->gamePort}\r\n"];
         if ($body !== null) {
             $http += ['method' => 'POST', 'content' => self::encode($body)];
@@ -687,14 +688,16 @@ final class Panel {
         $port = self::number(getenv('NRO_GAME_ADMIN_PORT') ?: '8788', 1024, 65535);
         $result = @file_get_contents("http://127.0.0.1:{$port}/{$path}", false, stream_context_create(['http' => $http]));
         if ($result === false || !preg_match('/^HTTP\/\S+ (\d+)/', $http_response_header[0] ?? '', $match)) {
-            if ($required) throw new PanelError("Không kết nối được API game tại 127.0.0.1:{$port}. Game đang chạy chưa có nghĩa API đã bật. Kiểm tra console có dòng 'NRO admin bridge listening', hoặc dùng webadmin_update/start-game.bat.", 503);
+            if ($required && $body !== null) throw new PanelError('Chưa nhận được phản hồi đầy đủ từ game. Yêu cầu có thể đã được ghi nhận; đang kiểm tra bằng mã yêu cầu cũ.', 503, true);
+            if ($required) throw new PanelError("Không kết nối được API game tại 127.0.0.1:{$port}. Cập nhật SRC_NRO rồi chạy run-power-v2.bat; kiểm tra console có dòng 'NRO admin bridge listening'.", 503);
             return null;
         }
         if ((int) $match[1] === 404) {
-            if ($required) throw new PanelError('API đang chạy chưa có chức năng mới. run-power-v2.bat build lại từ SRC_NRO/src; nếu source cũ, JAR mới chép vào SRC_NRO sẽ không được dùng. Dùng start-game.bat để chạy trực tiếp JAR cập nhật, hoặc cập nhật đầy đủ source trước khi build.', 409);
+            if ($required) throw new PanelError('API đang chạy chưa có chức năng mới. Cần cập nhật đầy đủ source trong đúng SRC_NRO rồi chạy lại run-power-v2.bat. File BAT sẽ tự build và bật API mới.', 409);
             return null;
         }
         $decoded = json_decode($result, true);
+        if (!is_array($decoded) && $required && $body !== null) throw new PanelError('Phản hồi game chưa đầy đủ. Kiểm tra biên nhận trước khi tạo yêu cầu mới.', 503, true);
         if (!is_array($decoded) || (int) $match[1] !== 200) {
             if ($required && (int) $match[1] === 403) throw new PanelError('API game từ chối xác thực: khóa nội bộ, tên database hoặc cổng game của web chưa khớp tiến trình server. Chạy check-api.ps1 để kiểm tra; giữ ConfigFile trỏ đúng server đang chạy.', 409);
             throw new PanelError($decoded['error'] ?? 'Game server chưa trả lời thao tác live.', 409);

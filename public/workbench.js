@@ -289,7 +289,7 @@ byId('give-item').addEventListener('click', () => run(async () => {
   byId('give-form').reset(); message('', false, byId('give-error'));
   byId('give-context').textContent = state.player.name + ' · #' + state.player.id;
   byId('give-mode-note').textContent = state.gameRunning
-    ? 'Cấp trực tiếp qua server. Nhân vật online nhận ngay; nhân vật offline hoặc đang giao dịch được ghi quà chờ. Không cần đăng xuất.'
+    ? 'Server ghi nhận lượt cấp rồi tự xử lý. Trạng thái Đã nhận xuất hiện khi cấp xong; offline hoặc đang giao dịch sẽ chờ. Không cần đăng xuất.'
     : 'Server đã dừng: cấp vào bản lưu database. Nhân vật sẽ nhận khi game mở lại.';
   workspace.giveAttempt = null;
   byId('give-dialog').showModal();
@@ -308,13 +308,44 @@ byId('give-form').addEventListener('submit', event => {
       body.options = options.split(',').map(value => value.trim().split(':').map(Number));
     }
     const signature = JSON.stringify({...body, revision: undefined});
-    if (!workspace.giveAttempt || workspace.giveAttempt.signature !== signature) workspace.giveAttempt = {signature, requestId: newGrantId()};
+    if (!workspace.giveAttempt || workspace.giveAttempt.signature !== signature) workspace.giveAttempt = {...mutationAttempt('grant-' + body.id, {...body, revision: undefined}), signature};
     body.requestId = workspace.giveAttempt.requestId;
-    const result = await api('player/give', body);
-    if (result.deliveryState === 'failed') { workspace.giveAttempt = null; throw new Error(result.message); }
-    workspace.giveAttempt = null; byId('give-dialog').close(); message(result.message); await readPlayer(state.player.id);
+    let result;
+    try { result = await api('player/give', body); }
+    catch (error) {
+      if (!error.uncertain) throw error;
+      result = {requestId: body.requestId, id: body.id, deliveryState: 'unconfirmed', message: error.message};
+    }
+    const receiptPath = 'player/grant?' + new URLSearchParams({id: body.id, requestId: body.requestId});
+    if (result.deliveryState === 'unconfirmed') result = await awaitReceipt(receiptPath, 'deliveryState', result, async () => {
+      message('Đang kiểm tra biên nhận cấp đồ bằng cùng mã lượt; chưa gửi lượt cấp mới.', false, byId('give-error'));
+    }, 20, ['queued']);
+    if (result.deliveryState === 'failed') { clearMutation('grant-' + body.id); workspace.giveAttempt = null; throw new Error(result.message); }
+    if (result.deliveryState === 'unconfirmed') { message(result.message, false, byId('give-error')); return; }
+    clearMutation('grant-' + body.id); workspace.giveAttempt = null; byId('give-dialog').close(); message(result.message);
+    if (result.deliveryState === 'queued') {
+      showGrantReceipt(result);
+      void watchGrantReceipt(receiptPath, result).catch(error => message(error.message, true));
+    } else await refreshGrantedPlayer(body.id);
   }, byId('give-error')).finally(() => { workspace.giveSending = false; submit.disabled = false; });
 });
+
+function showGrantReceipt(receipt) {
+  if (state.player?.id !== Number(receipt.id)) return;
+  state.player.grants = [receipt, ...(state.player.grants || []).filter(row => row.requestId !== receipt.requestId)];
+  renderGrantHistory(state.player.grants);
+}
+async function refreshGrantedPlayer(id) {
+  if (state.player?.id !== Number(id)) return;
+  try { await readPlayer(Number(id)); }
+  catch { message('Lượt cấp đã được ghi nhận. Chưa tải lại được kho; bấm Làm mới để xem.', false); }
+}
+async function watchGrantReceipt(path, receipt) {
+  const result = await awaitReceipt(path, 'deliveryState', receipt, async current => showGrantReceipt(current), 60);
+  showGrantReceipt(result);
+  if (result.deliveryState === 'applied') { message(result.message); await refreshGrantedPlayer(result.id); }
+  if (result.deliveryState === 'failed') message(result.message, true);
+}
 
 function newGrantId() {
   if (crypto.randomUUID) return crypto.randomUUID();

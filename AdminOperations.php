@@ -2,6 +2,44 @@
 declare(strict_types=1);
 
 trait AdminOperations {
+    private static function receiptId(string $id): string {
+        if (!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/D', $id)) throw new PanelError('Mã yêu cầu không hợp lệ.');
+        return $id;
+    }
+
+    private function receiptRow(string $table, string $id): ?array {
+        if (!in_array($table, ['admin_operation_receipts', 'admin_item_grants'], true)) throw new LogicException('Unknown receipt table');
+        try { return $this->rows("SELECT * FROM `{$table}` WHERE request_id=?", [self::receiptId($id)])[0] ?? null; }
+        catch (PDOException $error) {
+            if ((int) ($error->errorInfo[1] ?? 0) === 1146 || ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' && str_contains($error->getMessage(),'no such table'))) return null;
+            throw $error;
+        }
+    }
+
+    public function operationReceipt(string $id): array {
+        $row = $this->receiptRow('admin_operation_receipts', $id);
+        if (!$row) return ['requestId' => $id, 'commandState' => 'unconfirmed', 'message' => 'Chưa có biên nhận; đang kiểm tra yêu cầu, chưa kết luận thất bại.'];
+        $result = json_decode($row['result'] ?? 'null', true);
+        $result = is_array($result) ? $result : [];
+        $result['requestId'] = $id; $result['commandState'] = $row['status']; $result['kind'] = $row['kind'];
+        if ($row['error']) $result['message'] = $row['error'];
+        elseif ($row['status'] !== 'completed') $result['message'] = 'Server đã ghi nhận yêu cầu và đang xử lý.';
+        return $result;
+    }
+
+    public function grantReceipt(string $id, int $playerId): array {
+        $row = $this->receiptRow('admin_item_grants', $id);
+        if (!$row) return ['requestId' => $id, 'id' => $playerId, 'deliveryState' => 'unconfirmed', 'message' => 'Chưa nhận được xác nhận cấp đồ. Đang kiểm tra cùng mã lượt cấp, chưa tạo lượt mới.'];
+        if ((int) $row['player_id'] !== $playerId) throw new PanelError('Biên nhận không thuộc nhân vật đang chọn.', 409);
+        $payload = json_decode($row['payload'], true);
+        return ['requestId' => $id, 'id' => $playerId, 'deliveryState' => $row['status'], 'templateId' => $payload['templateId'] ?? null,
+            'quantity' => $payload['quantity'] ?? null, 'bag' => $payload['bag'] ?? null, 'message' => match ($row['status']) {
+                'applied' => 'Đã cấp vật phẩm và lưu dữ liệu. Nhân vật nhận trực tiếp trong game.',
+                'failed' => $row['error'] ?: 'Lượt cấp chưa thực hiện được. Chưa cấp vật phẩm.',
+                default => 'Đã ghi nhận quà chờ. Server đang cấp khi nhân vật sẵn sàng; không cần gửi thêm lượt.',
+            }];
+    }
+
     public function operations(string $action, ?array $input = null): array {
         $allowed = ['control','maintenance','notice','account','mobs','giftcodes','security/review','accounts/create'];
         if (!in_array($action, $allowed, true)) throw new PanelError('Thao tác quản trị không hợp lệ.');

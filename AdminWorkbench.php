@@ -260,9 +260,14 @@ trait AdminWorkbench {
             $options = $this->validateOptions($input['options'] ?? $defaults, $defaults);
             self::auditEvent(['id' => $requestId, 'state' => 'intent', 'operation' => 'give-item-live', 'table' => 'player', 'key' => ['id' => $id],
                 'templateId' => $tempId, 'quantity' => $quantity, 'bag' => $bag, 'options' => $options]);
-            $result = $this->bridge('items/give', ['requestId' => $requestId, 'id' => $id, 'templateId' => $tempId,
-                'quantity' => $quantity, 'bag' => $bag, 'options' => $options]);
-            if ($result === null) throw new PanelError('Chưa kết nối được API cấp đồ. Cần cập nhật JAR server có API mới và chạy bằng launcher có cầu nối admin. Yêu cầu này chưa được xác nhận; bấm Thực thi lại để kiểm tra bằng cùng mã lượt cấp.', 503);
+            try {
+                $result = $this->bridge('items/give', ['requestId' => $requestId, 'id' => $id, 'templateId' => $tempId,
+                    'quantity' => $quantity, 'bag' => $bag, 'options' => $options], true);
+            } catch (PanelError $error) {
+                if (!$error->uncertain) throw $error;
+                // Read only the durable receipt. Never write a live player's inventory from PHP.
+                $result = $this->grantReceipt($requestId, $id);
+            }
             return $result + ['auditId' => $requestId];
         }
         return $this->whileGameStopped(fn() => $this->transaction(function () use ($id, $tempId, $quantity, $bag, $input): array {

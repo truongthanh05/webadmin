@@ -7,7 +7,7 @@ import urllib.request
 import uuid
 
 ROOT=Path(__file__).resolve().parents[1]
-FOLDER=ROOT/'.runtime/operations-tests-20261201/browser'
+FOLDER=ROOT/'.runtime/response-tests-20261202/browser'
 FOLDER.mkdir(parents=True,exist_ok=True)
 test_config=(ROOT/'.runtime/test-config.properties').read_text()
 assert 'database.name=nro_admin_test2' in test_config and 'database.port=13317' in test_config
@@ -16,10 +16,10 @@ config=test_config+'database.driver=org.mariadb.jdbc.Driver\ndatabase.min=1\ndat
 (FOLDER/'bridge.key').write_text('a'*48,encoding='ascii')
 env=os.environ.copy()
 env.update(NRO_PANEL_PORT='18790',NRO_ADMIN_CONFIG=str(FOLDER/'Config.properties'),
-    NRO_ADMIN_RUNTIME=str(FOLDER/('sessions-'+uuid.uuid4().hex)),NRO_GAME_ADMIN_KEYFILE=str(FOLDER/'bridge.key'),NRO_GAME_ADMIN_PORT='18788',NRO_TEST_OPERATIONS='1',NRO_ADMIN_PUBLIC_URL='')
+    NRO_ADMIN_RUNTIME=str(FOLDER/('sessions-'+uuid.uuid4().hex)),NRO_GAME_ADMIN_KEYFILE=str(FOLDER/'bridge.key'),NRO_GAME_ADMIN_PORT='18788',NRO_TEST_OPERATIONS='1',NRO_TEST_RESPONSES='1',NRO_ADMIN_PUBLIC_URL='')
 env.pop('NRO_ADMIN_KEY_DIR',None)
 env.pop('NRO_TEST_LIVE_GIVE',None)
-classpath=str(ROOT/'.runtime/operations-tests-20261201/classes')+';'+str(ROOT.parent/'NRONG_source/outputs/nm_td_v2/SRC_NRO-power-v2.jar')+';'+str(ROOT.parent/'NRONG_source/SRC_NRO/lib/*')
+classpath=str(ROOT.parent/'NRONG_source/outputs/nm_td_v2/SRC_NRO-power-v2.jar')+';'+str(ROOT/'.runtime/response-tests-20261202/classes')+';'+str(ROOT.parent/'NRONG_source/SRC_NRO/lib/*')
 java_log=(FOLDER/'java.log').open('w')
 php_log=(FOLDER/'php.log').open('w')
 java=None;php=None

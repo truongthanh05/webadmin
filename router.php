@@ -24,6 +24,14 @@ header('Cache-Control: no-store');
 
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
 $method = $_SERVER['REQUEST_METHOD'] ?? '';
+$GLOBALS['nro_json_sent'] = false;
+register_shutdown_function(static function () use ($path, $method): void {
+    $error = error_get_last();
+    if ($GLOBALS['nro_json_sent'] || !str_starts_with((string) $path, '/api/') || !$error
+        || !in_array($error['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR], true) || headers_sent()) return;
+    http_response_code(504); header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['error' => 'Web chưa nhận được xác nhận đầy đủ. Kiểm tra biên nhận trước khi gửi lượt mới.', 'uncertain' => $method === 'POST'], JSON_UNESCAPED_UNICODE);
+});
 if ($method === 'GET' && in_array($path, ['/panel.css', '/panel.js', '/workbench.css', '/workbench.js', '/operations.css', '/operations.js'], true)) {
     header('Content-Type: ' . (str_ends_with($path, '.css') ? 'text/css' : 'text/javascript') . '; charset=utf-8');
     readfile(__DIR__ . '/public' . $path);
@@ -43,9 +51,11 @@ catch (Throwable) { http_response_code(503); exit('Không đọc được trạn
 if (!$loggedIn) unset($_SESSION['admin']);
 
 function jsonResponse(array $data, int $status = 200): never {
+    $encoded = json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
     http_response_code($status);
     header('Content-Type: application/json; charset=utf-8');
-    echo json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    $GLOBALS['nro_json_sent'] = true;
+    echo $encoded;
     exit;
 }
 
@@ -133,6 +143,8 @@ try {
     $mutation = $method === 'POST' && $path !== '/api/record';
     if ($mutation) Panel::auditEvent(['state' => 'request', 'path' => $path]);
     $result = match ([$method, $path]) {
+        ['GET', '/api/operations/receipt'] => $panel->operationReceipt((string) ($_GET['requestId'] ?? '')),
+        ['GET', '/api/player/grant'] => $panel->grantReceipt((string) ($_GET['requestId'] ?? ''), Panel::number($_GET['id'] ?? null, 1, 2147483647)),
         ['GET', '/api/operations/control'] => $panel->operations('control'),
         ['POST', '/api/operations/maintenance'] => $panel->operations('maintenance', $body),
         ['POST', '/api/operations/notice'] => $panel->operations('notice', $body),
@@ -178,14 +190,14 @@ try {
     };
     if ($mutation && !in_array($path, ['/api/record/save', '/api/record/delete'], true)) {
         $delivery = $result['deliveryState'] ?? '';
-        try { Panel::auditEvent(['state' => isset($result['auditId']) && $delivery !== 'queued' && $delivery !== 'failed' ? 'committed' : 'legacy',
+        try { Panel::auditEvent(['state' => isset($result['auditId']) && !in_array($delivery, ['queued','failed','unconfirmed'], true) ? 'committed' : 'legacy',
             'id' => $result['auditId'] ?? bin2hex(random_bytes(12)), 'path' => $path, 'table' => $path === '/api/player/give' ? 'player' : '',
             'operation' => $delivery === 'queued' ? 'queue-item' : ($delivery === 'failed' ? 'give-item-failed' : $path)]); }
         catch (Throwable) { $result['auditWarning'] = 'Thao tác đã thành công nhưng chưa ghi được xác nhận lịch sử.'; }
     }
     jsonResponse($result);
 } catch (PanelError $e) {
-    jsonResponse(['error' => $e->getMessage()], $e->status);
+    jsonResponse(['error' => $e->getMessage(), 'uncertain' => $e->uncertain], $e->status);
 } catch (PDOException $e) {
     $code = (int) ($e->errorInfo[1] ?? 0);
     $message = match ($code) {

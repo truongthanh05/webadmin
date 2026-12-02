@@ -4,7 +4,7 @@ Bản phát triển riêng từ `../NRONG_source/web`, đối chiếu schema **6
 
 ## Chạy độc lập — hai người, mỗi người một mã
 
-Web chạy độc lập; launcher game và `web` cũ giữ nguyên. Tính năng cấp đồ online cần server có phần mở rộng API trong `AdminPanelBridge.java` và `AdminItemGrants.java` (xem mục triển khai bên dưới). Chạy `C:/NRO/webadmin_update/run.bat` riêng để mở web. Cửa sổ này in **USER 1 KEY** và **USER 2 KEY**. Mỗi người chỉ nhập **một mã của mình**, không phải nhập cả hai.
+Web chạy độc lập; mở game bằng `SRC_NRO/run-power-v2.bat` như trước. Bản cập nhật launcher tự bật API dùng chung; `web` cũ được giữ nguyên. Tính năng cấp đồ online cần server có phần mở rộng API trong `AdminPanelBridge.java` và `AdminItemGrants.java` (xem mục triển khai bên dưới). Chạy `C:/NRO/webadmin_update/run.bat` riêng để mở web. Cửa sổ này in **USER 1 KEY** và **USER 2 KEY**. Mỗi người chỉ nhập **một mã của mình**, không phải nhập cả hai.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\webadmin_update\run.ps1
@@ -201,7 +201,7 @@ Menu có thêm **Quái theo map**, **Thông báo & bảo trì**, **Vi phạm & I
 ### Cài bản cập nhật
 
 1. Thay mã web trong `webadmin_update` bằng bản mới; giữ `.panel-key-1`, `.panel-key-2` và `.runtime` đang dùng.
-2. Chép JAR mới cạnh `SRC_NRO/Config.properties`, khởi động lại bằng `webadmin_update/start-game.bat -ConfigFile <đường dẫn đầy đủ>` **một lần**. Script kiểm tra JAR có API vận hành và truyền đúng khóa nội bộ cho Java. Nếu muốn build từ source, phải cập nhật đầy đủ `SRC_NRO/src` trước khi dùng `run-power-v2.bat`, vì file BAT đó luôn build lại source và dùng JAR ở `outputs/nm_td_v2`, không dùng JAR chép trong `SRC_NRO`. Không sửa `NRONG_source/web`.
+2. Cập nhật đầy đủ source trong `SRC_NRO/src`, `build-power-v2.ps1` và tệp mới `AdminBridgeStartup.ps1`, rồi mở lại **`SRC_NRO/run-power-v2.bat` như trước**. File BAT tự build và bật API với đúng khóa nội bộ, không cần mở launcher game khác hoặc chép JAR riêng. Nếu thiếu source API, sẽ báo rõ trước khi chạy game. Không sửa `NRONG_source/web`.
 3. Server tự tạo các bảng `admin_control`, `admin_ip_activity`, `admin_security_cases`, `admin_ip_exceptions`, `admin_mob_overrides`, `admin_giftcode_meta`, `admin_giftcode_claims`. Tài khoản DB cần quyền CREATE cho lần cài này. Nếu không khởi tạo được kiểm soát đăng nhập, bản server mới chưa mở cổng game.
 4. Build lại Unity từ `NRONG_Sever`: đã cập nhật Controller, GameCanvas, Session_ME, Session_ME2 của cả Game1/Game2. Client mới nhận gói đăng xuất chủ động, ngừng tự đăng nhập và về màn hình nhập tài khoản với lý do. Client EXE cũ vẫn bị server ngắt và chặn vào lại, nhưng có thể hiện thông báo mất kết nối cũ.
 5. Chạy `webadmin_update/run.ps1 -ConfigFile 'C:\NROServer\site\NRONG_source\SRC_NRO\Config.properties'`. Với ngrok, thêm `-PublicUrl https://TEN-MIEN-CUA-BAN.ngrok-free.app` như cách chạy trước. Cổng bridge tiếp tục chỉ lắng nghe trên 127.0.0.1, không đưa cổng 8788 ra tunnel.
@@ -240,8 +240,26 @@ Mỗi nhân vật nhận mỗi mã một lần, giữ cả lịch sử code cũ 
 
 ### Sửa lỗi game chạy nhưng các mục mới báo thiếu API
 
-`DB ... · Game đang chạy` chỉ xác nhận truy cập database và cổng game. Nó chưa xác nhận API vận hành. Chạy `check-api.ps1 -ConfigFile <file>` để kiểm tra tiến trình đang chạy; chạy `start-game.bat -ConfigFile <file> -CheckOnly` để kiểm tra riêng JAR trên đĩa.
+`DB ... · Game đang chạy` chỉ xác nhận truy cập database và cổng game. Nó chưa xác nhận API vận hành. Cập nhật đầy đủ SRC_NRO và mở lại `run-power-v2.bat` bản mới; chờ dòng `NRO admin bridge listening`. Có thể dùng `check-api.ps1 -ConfigFile <file>` để chẩn đoán tiến trình đang chạy khi cần.
 
 Web phân biệt: chưa đọc được khóa nội bộ, không kết nối được cổng API, xác thực không khớp, hoặc JAR đang chạy chưa có route mới. Khóa dùng lại `NRONG_source/web/.panel-key` nếu có; khi không có web cũ, launcher tạo `SRC_NRO/.admin-bridge.key` và web đọc cùng file. Biến `NRO_GAME_ADMIN_KEYFILE` vẫn là override rõ ràng nếu bạn đã tự cấu hình; hai tiến trình cần cùng giá trị. Không dùng mã đăng nhập web làm khóa nội bộ.
 
 `tests/bridge_startup.py` kiểm tra launcher bằng JVM giả lập, JAR có/không có API, quy tắc chọn khóa, thư mục chạy theo config, tránh mở hai game cùng cổng và các loại lỗi bridge; không mở game hoặc database thật.
+
+### Khởi động game theo cách hiện có
+
+Chỉ mở `SRC_NRO/run-power-v2.bat` như trước. `build-power-v2.ps1` gọi `AdminBridgeStartup.ps1` để chọn/tạo khóa dùng chung với web, kiểm tra cổng và kiểm tra các class/route API vừa build. Không gọi PHP hoặc web/run.ps1 nữa. Khóa cũ được giữ; thiếu override hoặc khóa sai sẽ báo rõ, không tự tắt API. JAR vẫn được build vào outputs/nm_td_v2.
+
+`SRC_NRO/test/run_power_startup.py` chạy chính file BAT với javac/JAR thật và game main giả lập trong thư mục tạm. Không mở game hoặc MySQL production; kiểm tra build lần đầu/lần sau, khóa cũ và mới, override, source thiếu API, lỗi cổng và bảo toàn JAR đã có.
+
+## Sửa xác nhận lệnh và thông báo · 02/12/2026
+
+Cập nhật cả source server và web, sau đó vẫn mở `SRC_NRO/run-power-v2.bat` như trước. Thêm `AdminCommands.java`; server tự tạo bảng `admin_operation_receipts`. Không cần nhập SQL hoặc build lại Unity cho bản sửa này.
+
+- Cấp đồ: HTTP ghi yêu cầu vào hàng đợi trước; worker cấp theo biên nhận đã có. Web nhận trạng thái Chờ nhận rồi tự đổi sang Đã nhận khi SQL xác nhận. Nếu phản hồi bị mất/hết giờ, PHP và trình duyệt chỉ đọc lại biên nhận cùng UUID, không tạo lượt cấp khác. Đọc lại kho bị chậm không được biến một lượt đã cấp thành báo lỗi.
+- Bảo trì/mở lại: nhận UUID, trả xác nhận đã ghi nhận nhanh rồi thực hiện trong worker. Web theo dõi queued/running/completed; deadline tính từ lúc nhận yêu cầu, gửi lại cùng mã không kéo dài thời gian hoặc ngắt người chơi thêm lượt. Trạng thái API vẫn đọc được khi worker đang chờ lưu/ngắt phiên. Đồng hồ hiển thị dùng thời gian server để tránh lệch giờ máy quản trị.
+- Thông báo: gửi hộp thoại OK hiện rõ, dùng gói tin client Game1/Game2 hiện có hỗ trợ và không thay chế độ auto-login/auto-hunt. Số người gửi được chỉ xác nhận khi worker gửi xong; ghi socket lỗi được trả riêng trong số kết nối chưa xác nhận, không đếm thành công. Không dùng dòng InfoMe dễ bị che hoặc trôi đi.
+- Không hiển thị `Unexpected end of JSON input`. Phản hồi rỗng/bị cắt hoặc mất kết nối là chưa xác nhận; web kiểm tra biên nhận. Khi server restart giữa một lệnh chưa hoàn tất, giữ trạng thái chưa xác định và không tự phát lại thông báo; kiểm tra game trước khi tạo lượt mới.
+- API game chạy bốn luồng HTTP riêng, nên lệnh chậm không giữ hết các truy vấn trạng thái. Giftcode và các chức năng còn lại giữ nguyên luồng xử lý riêng.
+
+Kiểm tra bổ sung: `AdminResponsesTest.java` gồm 27 kiểm tra với InnoDB, khóa nhân vật chậm, HTTP thật và giải mã gói thông báo qua socket; `tests/response_receipts.py` gồm 7 kiểm tra hết giờ/phản hồi rỗng với SQLite; `tests/response_client.js` gồm 13 kiểm tra phân loại phản hồi, giữ UUID, theo dõi biên nhận và lệch đồng hồ; trình duyệt phục hồi cả 3 phản hồi cố ý làm mất, không có lỗi JavaScript và không cấp trùng. Kiểm tra vận hành 54 ca, cấp đồ 29 ca, cầu nối cũ 11 ca và run-power-v2 22 ca vẫn đạt trên fixture riêng.

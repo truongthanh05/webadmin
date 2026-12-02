@@ -54,15 +54,51 @@ async function run(action, output) {
 }
 
 async function api(path, body) {
-  const result = await fetch('/api/' + path, body === undefined ? undefined : {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json', 'X-Panel-CSRF': csrf},
-    body: JSON.stringify(body),
-  });
+  let result;
+  try {
+    result = await fetch('/api/' + path, body === undefined ? undefined : {
+      method: 'POST', headers: {'Content-Type': 'application/json', 'X-Panel-CSRF': csrf}, body: JSON.stringify(body),
+    });
+  } catch {
+    const error = new Error('Chưa nhận được phản hồi từ web. Đang kiểm tra xác nhận của yêu cầu.');
+    error.uncertain = body !== undefined; throw error;
+  }
   if (result.status === 401) location.reload();
-  const data = await result.json();
-  if (!result.ok) throw new Error(data.error || 'Thao tác thất bại.');
+  let data;
+  try {
+    const raw = await result.text();
+    data = JSON.parse(raw);
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error();
+  } catch {
+    const error = new Error('Phản hồi web chưa đầy đủ. Chưa thể kết luận yêu cầu thất bại; hãy kiểm tra biên nhận.');
+    error.uncertain = body !== undefined; throw error;
+  }
+  if (!result.ok) {
+    const error = new Error(data.error || 'Thao tác chưa thực hiện được.');
+    error.uncertain = !!data.uncertain; error.status = result.status; throw error;
+  }
   return data;
+}
+
+function mutationAttempt(key, body) {
+  const signature = JSON.stringify(body);
+  let saved;
+  try { saved = JSON.parse(sessionStorage.getItem('nro-pending-' + key)); } catch { /* private storage unavailable */ }
+  if (!saved || saved.signature !== signature) saved = {signature, requestId: newGrantId()};
+  try { sessionStorage.setItem('nro-pending-' + key, JSON.stringify(saved)); } catch { }
+  return saved;
+}
+function clearMutation(key) { try { sessionStorage.removeItem('nro-pending-' + key); } catch { } }
+
+async function awaitReceipt(path, field, initial, pending, attempts = 120, accepted = []) {
+  let result = initial;
+  for (let i = 0; i < attempts; i++) {
+    if (result && (accepted.includes(result[field]) || !['queued','running','unconfirmed'].includes(result[field]))) return result;
+    if (pending) await pending(result);
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    try { result = await api(path); } catch (error) { if (error.status === 401) throw error; }
+  }
+  return result;
 }
 
 // Keep this user's lease while the panel is open. Other keys have independent leases.

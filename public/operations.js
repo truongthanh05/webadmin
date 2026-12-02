@@ -1,7 +1,7 @@
 'use strict';
 
 const operationViews = ['mobs', 'control', 'security', 'giftcodes'];
-const operationState = {maps: [], codes: [], mob: null, case: null, code: null, maintenance: null};
+const operationState = {maps: [], codes: [], mob: null, case: null, code: null, maintenance: null, maintenanceOffset: 0};
 const opDate = value => value ? new Date(Number(value)).toLocaleString('vi-VN') : '—';
 const opCount = value => Number(value).toLocaleString('vi-VN');
 const opBadge = (text, level = '') => el('span', text, 'ops-badge ' + level);
@@ -31,13 +31,14 @@ document.querySelectorAll('[data-close]').forEach(node => node.addEventListener(
 
 async function readControl() {
   operationState.maintenance = await api('operations/control');
+  if (Number.isFinite(Number(operationState.maintenance.serverTime))) operationState.maintenanceOffset = Date.now() - Number(operationState.maintenance.serverTime);
   paintMaintenance();
 }
 
 function paintMaintenance() {
   const control = operationState.maintenance;
   if (!control) return;
-  const left = Math.max(0, Number(control.maintenanceUntil) - Date.now());
+  const left = Math.max(0, Number(control.maintenanceUntil) - (Date.now() - operationState.maintenanceOffset));
   byId('maintenance-state').textContent = left > 0
     ? `ĐANG BẢO TRÌ · Còn khoảng ${Math.ceil(left / 60000)} phút · Mở lại lúc ${opDate(control.maintenanceUntil)} · ${control.reason}`
     : 'SERVER ĐANG MỞ · Người chơi có thể đăng nhập. Giới hạn: 5 tài khoản / IP trong 7 ngày và 5 tài khoản online / IP.';
@@ -53,20 +54,51 @@ byId('notice-form').elements.scope.addEventListener('change', () => {
 });
 opSubmit('notice-form', async () => {
   const form = byId('notice-form').elements;
-  const result = await api('operations/notice', {message: form.message.value, accountId: form.scope.value === 'all' ? 0 : Number(form.accountId.value)});
-  byId('notice-result').textContent = Number(result.sent) ? `Đã gửi tới ${result.sent} tài khoản online.` : 'Không có người nhận đang online. Chưa gửi thông báo.';
+  const result = await submitCommand('notice', {message: form.message.value, accountId: form.scope.value === 'all' ? 0 : Number(form.accountId.value)}, async () => {
+    byId('notice-result').textContent = 'Server đang xử lý thông báo. Đang kiểm tra xác nhận gửi…';
+  });
+  byId('notice-result').textContent = result.commandState && result.commandState !== 'completed' ? result.message
+    : Number(result.failed) ? `Đã gửi tới ${result.sent} tài khoản; chưa xác nhận được ${result.failed} kết nối (ID: ${(result.failedAccounts || []).join(', ')}).`
+    : Number(result.sent) ? `Đã gửi hộp thông báo tới ${result.sent} tài khoản online.` : 'Không có người nhận đang online. Chưa gửi thông báo.';
 });
 opSubmit('maintenance-form', async () => {
   const form = byId('maintenance-form').elements;
   if (!confirm(`Đóng đăng nhập trong ${form.minutes.value} phút và đăng xuất toàn bộ người chơi ngay?`)) return;
-  const result = await api('operations/maintenance', {minutes: Number(form.minutes.value), reason: form.reason.value});
-  operationState.maintenance = result; paintMaintenance();
-  message(`Đã bật bảo trì, ngắt ${result.kicked} phiên. Tự mở lại lúc ${opDate(result.maintenanceUntil)}.`);
+  const result = await submitCommand('maintenance', {minutes: Number(form.minutes.value), reason: form.reason.value}, async () => {
+    message('Server đã ghi nhận yêu cầu bảo trì, đang lưu và ngắt các phiên.');
+    try { await readControl(); } catch { }
+  });
+  if (!result.commandState || result.commandState === 'completed') {
+    operationState.maintenance = result; paintMaintenance();
+    message(result.maintenance
+      ? `Đã bật bảo trì, ngắt ${result.kicked} phiên. Tự mở lại lúc ${opDate(result.maintenanceUntil)}.`
+      : `Đã xử lý yêu cầu; thời hạn bảo trì của lượt này đã hết. Số phiên đã ngắt: ${result.kicked}.`);
+  } else message(result.message || 'Server vẫn đang xử lý bảo trì. Kiểm tra lại bằng cùng mã yêu cầu.');
+  try { await readControl(); } catch { }
 });
 byId('maintenance-open').addEventListener('click', () => run(async () => {
-  const result = await api('operations/maintenance', {minutes: 0, reason: ''});
-  operationState.maintenance = result; paintMaintenance(); message('Đã mở lại đăng nhập game.');
+  const button = byId('maintenance-open'); button.disabled = true;
+  try {
+    const result = await submitCommand('maintenance', {minutes: 0, reason: ''}, async () => message('Đang chờ server xác nhận mở lại đăng nhập…'));
+    if (!result.commandState || result.commandState === 'completed') {
+      operationState.maintenance = result; paintMaintenance(); message('Đã mở lại đăng nhập game.');
+    } else message(result.message || 'Yêu cầu mở lại server đang được xử lý.');
+  } finally { try { await readControl(); } catch { button.disabled = false; } }
 }));
+
+async function submitCommand(kind, body, pending) {
+  const attempt = mutationAttempt('command-' + kind, body);
+  let result;
+  try { result = await api('operations/' + kind, {...body, requestId: attempt.requestId}); }
+  catch (error) {
+    if (!error.uncertain) throw error;
+    result = {requestId: attempt.requestId, commandState: 'unconfirmed', message: error.message};
+  }
+  if (result.commandState) result = await awaitReceipt('operations/receipt?requestId=' + attempt.requestId, 'commandState', result, pending);
+  if (result.commandState === 'failed') { clearMutation('command-' + kind); throw new Error(result.message); }
+  if (!result.commandState || result.commandState === 'completed') clearMutation('command-' + kind);
+  return result;
+}
 opSubmit('quick-ban-form', async () => {
   const form = byId('quick-ban-form').elements;
   const id = Number(form.id.value), ban = Number(form.ban.value);

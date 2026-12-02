@@ -83,12 +83,33 @@ try:
     assert evaluate("document.getElementById('notice').hidden"), evaluate("document.getElementById('notice').textContent")
     screenshot('dashboard.png')
     if os.getenv('NRO_TEST_OPERATIONS') == '1':
+        if os.getenv('NRO_TEST_RESPONSES') == '1':
+            evaluate("""window.responseDropPaths = new Set(['/api/player/give','/api/operations/maintenance','/api/operations/notice']);
+            window.responseDrops = 0; window.givePostCount = 0; const responseFetch = window.fetch;
+            window.fetch = async function(url, options) {
+              const path = String(url); if (path === '/api/player/give' && options?.method === 'POST') window.givePostCount++;
+              const response = await responseFetch(url,options);
+              if (options?.method === 'POST' && responseDropPaths.has(path)) {
+                responseDropPaths.delete(path); responseDrops++; await response.text(); return new Response('',{status:200});
+              }
+              return response;
+            };""")
+            evaluate("activateView('accounts');readPlayer(200)")
+            wait("state.player?.id===200")
+            evaluate("document.getElementById('give-item').click()")
+            wait("document.getElementById('give-dialog').open")
+            evaluate("document.querySelector('#give-form [name=templateId]').value='1001';document.querySelector('#give-form [name=quantity]').value='1';document.getElementById('give-form').requestSubmit();document.getElementById('give-form').requestSubmit()")
+            wait("!document.getElementById('give-dialog').open")
+            wait("document.getElementById('grant-history').textContent.includes('Đã nhận')")
+            assert evaluate('givePostCount') == 1, 'Lost response must not duplicate item submission'
+            assert evaluate("document.getElementById('notice').hidden || !document.getElementById('notice').classList.contains('error')")
+            screenshot('response-recovered-grant.png')
         evaluate("window.confirm=()=>true; document.querySelector('[data-view=control]').click()")
         wait("document.getElementById('maintenance-state').textContent.includes('SERVER ĐANG MỞ')")
         evaluate("document.querySelector('#notice-form [name=message]').value='Test notice';document.getElementById('notice-form').requestSubmit()")
         wait("document.getElementById('notice-result').textContent.includes('Không có người nhận')")
         evaluate("document.querySelector('#maintenance-form [name=minutes]').value='1';document.getElementById('maintenance-form').requestSubmit()")
-        wait("document.getElementById('maintenance-state').textContent.includes('ĐANG BẢO TRÌ')")
+        wait("document.getElementById('maintenance-state').textContent.includes('ĐANG BẢO TRÌ') && document.getElementById('notice').textContent.includes('Đã bật bảo trì')")
         screenshot('operations-maintenance.png')
         evaluate("document.getElementById('maintenance-open').click()")
         wait("document.getElementById('maintenance-state').textContent.includes('SERVER ĐANG MỞ')")
@@ -135,7 +156,9 @@ try:
         screenshot('operations-mobile.png')
         evaluate("api('logout', {})")
         assert not errors, json.dumps(errors,ensure_ascii=True)
-        print(json.dumps({'operationsBrowser':'passed','javascriptErrors':len(errors),'views':4,'screenshots':5}))
+        if os.getenv('NRO_TEST_RESPONSES') == '1':
+            assert evaluate('responseDrops') == 3, 'All three mutation responses should be lost and reconciled'
+        print(json.dumps({'operationsBrowser':'passed','javascriptErrors':len(errors),'views':4,'screenshots':5,'lostResponsesRecovered':3 if os.getenv('NRO_TEST_RESPONSES') == '1' else 0}))
         raise SystemExit(0)
     if os.getenv('NRO_TEST_LIVE_GIVE') == '1':
         wait("state.gameRunning===true")

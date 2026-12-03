@@ -1,8 +1,20 @@
-# Cập nhật webadmin và vận hành game · 02/12/2026
+# Cập nhật webadmin và vận hành game · 03/12/2026
 
 Mã đã sửa tại `C:\NRO\webadmin_update`, API tại `NRONG_source/SRC_NRO`, client tại `NRONG_Sever`. Bản JAR đã build ở `NRONG_source/outputs/nm_td_v2/SRC_NRO-power-v2.jar`.
 
-## Bản mới nhất: khóa tài khoản và kết nối lại · 02/12
+## Bản mới nhất: chính sách IP và đổi mật khẩu · 03/12
+
+Gói mới: `IP_SECURITY_PASSWORD_UPDATE_20261203.zip`. Chép source Java/web theo mục triển khai bên dưới và build lại Unity từ `NRONG_Sever`. Các gói ngày 02/12 bên dưới là lịch sử bản sửa trước.
+
+- Thêm whitelist, blacklist thủ công/tự động và giới hạn riêng theo IP. Whitelist bỏ hạn mức IP; blacklist chặn đăng nhập/đăng ký và ngắt phiên trên IP. Blacklist thủ công không khóa tài khoản.
+- Mặc định 3 đăng ký, 5 tài khoản khác nhau cộng chung đăng nhập/đăng ký trong 7 ngày, 5 online. Một ID chỉ tính một lần. Thử đăng ký thứ 4: blacklist và khóa 3 tài khoản đăng ký trước, không tạo thứ 4. Đăng nhập thứ 6 nếu chỉ có đăng nhập: blacklist IP, giữ tài khoản. Trộn 4 đăng nhập + 2 đăng ký: blacklist và khóa cả 2 tài khoản đăng ký, giữ 4 tài khoản chỉ đăng nhập.
+- Từng IP chỉnh độc lập tổng/đăng ký/online (0 không giới hạn), thời hạn 0 vĩnh viễn hoặc 1–365 ngày. Hết hạn áp dụng mặc định; lịch sử 7 ngày không bị xóa. Gỡ blacklist không tự mở tài khoản đã khóa. Có nút Khóa/Mở khóa trong lịch sử IP; dropdown thao tác IP dùng được cả khi hồ sơ chưa có tài khoản.
+- Mục Đổi tài khoản có nút **Đổi mật khẩu** cạnh Q.L.T.K: nhập tài khoản, mật khẩu hiện tại, mật khẩu mới và xác nhận. Server kiểm tra mật khẩu cũ; cập nhật đúng tài khoản đã lưu nếu người dùng đang ghi nhớ.
+- Database tự thêm bảng/cột chính sách khi khởi động; không import SQL hay xóa PlayerPrefs. Ngoại lệ từng tài khoản/IP của bản cũ được giữ dữ liệu nhưng không còn bỏ qua cách đếm chung.
+
+Đã build đầy đủ Java và Assembly-CSharp, qua 99 kiểm tra IP/đổi mật khẩu, 22 kiểm tra đăng ký, 48 hồi quy quản trị, 17 kiểm tra PHP; trình duyệt thật qua PHP → Java → MySQL không có lỗi JavaScript và phục hồi 6 phản hồi bị làm mất. Kiểm tra client gồm 264 kiểm tra socket/endpoint, 10 kiểm tra menu, 14 kiểm tra màn hình đổi mật khẩu và 10 kiểm tra tài khoản lưu. Chưa chạy EXE với tài khoản thực trên VPS.
+
+## Bản trước: khóa tài khoản và kết nối lại · 02/12
 
 Gói `ADMIN_BAN_LOGOUT_FIX_20261202.zip` có ba phần: source Java, web và script Unity. Cập nhật Java/web theo các bước bên dưới. **Bản này cần build lại Unity EXE từ project `NRONG_Sever` và sử dụng bản EXE vừa xuất.** Chỉ cập nhật VPS không sửa được phần kết nối trong EXE cũ.
 
@@ -26,7 +38,7 @@ Gói `ADMIN_BAN_LOGOUT_FIX_20261202.zip` có ba phần: source Java, web và scr
 .\run.bat -PublicUrl "https://disjoin-bouncy-reversing.ngrok-free.dev" -ConfigFile "C:\NROServer\site\NRONG_source\SRC_NRO\Config.properties"
 ```
 
-Đổi PublicUrl nếu tên miền ngrok đổi. Hai người tiếp tục dùng hai mã web riêng. Bản sửa cách khởi động này không yêu cầu build lại Unity thêm lần nữa; EXE đã cập nhật tính năng đăng xuất chủ động vẫn dùng bình thường.
+Đổi PublicUrl nếu tên miền ngrok đổi. Hai người tiếp tục dùng hai mã web riêng. **Bản 03/12 có thay đổi client: phải build và phát hành lại toàn bộ thư mục EXE từ `NRONG_Sever` để có đổi mật khẩu và các sửa kết nối.**
 
 ### Launcher tự xử lý những gì
 
@@ -42,10 +54,10 @@ Nếu cần chẩn đoán API đang chạy, có thể dùng `check-api.ps1` tron
 
 - **Quái theo map:** chọn map và ô quái; chỉnh HP, sát thương, cấp, tiềm năng, chu kỳ đánh. Áp dụng ngay mọi khu và giữ cấu hình sau restart.
 - **Thông báo & bảo trì:** thông báo toàn bộ hoặc một tài khoản online; đóng đăng nhập theo số phút, đăng xuất người chơi, tự mở khi hết hạn; mở sớm và khóa/mở khóa tài khoản.
-- **Vi phạm & IP:** chặn tài khoản thứ 6 đăng nhập/đăng ký trên IP trong 7 ngày; tối đa 5 online/IP. Nhãn Admin chưa xử lý/Đã xử lý, ghi chú, ngoại lệ có hạn, thu hồi ngoại lệ, khóa tài khoản, mở lại hồ sơ.
+- **Vi phạm & IP:** mặc định 3 đăng ký/5 tài khoản cộng chung trong 7 ngày/5 online. Whitelist, blacklist, hạn mức riêng, nhãn xử lý, ghi chú và khóa/mở tài khoản ngay trong lịch sử IP. Phân biệt blacklist thủ công, vi phạm chỉ đăng nhập và vi phạm có đăng ký theo quy tắc mới ở đầu tài liệu.
 - **Giftcode:** tạo/sửa/nhân bản, bản nháp/lưu hành/tạm dừng/thu hồi, hạn dùng, lượt nhận, tài nguyên và item/cải trang có option. Quà và lượt code commit cùng giao dịch.
 
-Đổi nhãn Đã xử lý không tự gỡ chặn. Dữ liệu IP cũ chỉ có snapshot lần đăng nhập gần nhất; lịch sử được ghi từ bản mới. Quy tắc đăng ký bao phủ webadmin_update, không tự sửa website đăng ký khác. Chi tiết giới hạn và cách dùng trong README.md.
+Đổi nhãn Đã xử lý không tự gỡ chặn. Dữ liệu IP cũ chỉ có snapshot lần đăng nhập gần nhất; lịch sử được ghi từ bản mới. Quy tắc đăng ký bao phủ game và webadmin_update, không tự sửa website đăng ký khác. Chi tiết giới hạn và cách dùng trong README.md.
 
 ## Kết quả kiểm tra
 

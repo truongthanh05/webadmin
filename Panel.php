@@ -682,7 +682,7 @@ final class Panel {
                 : 'File khóa API nội bộ không hợp lệ. Kiểm tra NRO_GAME_ADMIN_KEYFILE; không dùng hai mã đăng nhập web thay khóa game.', 503);
             return null;
         }
-        $quickReceipt = in_array($path, ['items/give', 'admin/maintenance', 'admin/notice', 'admin/account', 'admin/security/review'], true);
+        $quickReceipt = in_array($path, ['items/give', 'admin/maintenance', 'admin/notice', 'admin/account', 'admin/security/review', 'admin/security/policy'], true);
         $http = ['timeout' => $quickReceipt ? 5.0 : (str_starts_with($path, 'admin/') ? 30.0 : 3.0), 'ignore_errors' => true, 'follow_location' => 0,
             'header' => "X-Nro-Panel-Key: {$key}\r\nX-Nro-Database: {$this->database}\r\nX-Nro-Game-Port: {$this->gamePort}\r\n"];
         if ($body !== null) {

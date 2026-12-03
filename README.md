@@ -1,6 +1,6 @@
 # NRO Admin Update
 
-Bản sửa mới nhất ngày 02/12 gồm biên nhận khóa tài khoản và sửa kết nối lại Unity khi đổi tài khoản/“Chơi mới”. Cần cập nhật cả Java, web và **build lại EXE từ `NRONG_Sever`**. Hướng dẫn triển khai và giới hạn kiểm thử tại [DEPLOY_OPERATIONS.md](DEPLOY_OPERATIONS.md).
+Bản cập nhật ngày 03/12 thêm whitelist/blacklist IP, giới hạn riêng theo IP, tự động xử lý đăng ký/đăng nhập trong 7 ngày và đổi mật khẩu trong game. Cần cập nhật cả Java, web và **build lại EXE từ `NRONG_Sever`**. Hướng dẫn triển khai và giới hạn kiểm thử tại [DEPLOY_OPERATIONS.md](DEPLOY_OPERATIONS.md).
 
 Bản phát triển riêng từ `../NRONG_source/web`, đối chiếu schema **65 bảng** trong `b_new.sql`. Không thay đổi các tệp trong `web` và không import dump vào database game. `schema-reference.json` chỉ lưu cấu trúc cột, không chứa tài khoản, mật khẩu hay dữ liệu người chơi trong dump.
 
@@ -218,12 +218,16 @@ Tìm map → Chỉnh tại ô quái → nhập HP tối đa, sát thương cố 
 - Bảo trì nhận số phút và lý do, đăng xuất các phiên và chặn đăng nhập/tạo nhân vật. Tiến trình Java và web vẫn chạy; hết giờ tự cho đăng nhập lại. Có nút Mở server ngay. Thời điểm kết thúc lưu DB, nên khởi động lại giữa thời gian bảo trì vẫn giữ thời hạn cũ.
 - Khóa tại Sửa tài khoản hoặc mục vận hành: lưu `account.ban`, gửi lý do và ngắt mọi phiên của tài khoản đó ngay. Mở khóa cho phép đăng nhập lại; không tự đăng nhập giúp người chơi.
 
-### Quy tắc IP đã chốt
+### Quy tắc IP · cập nhật 03/12/2026
 
-- Tối đa **5 tài khoản khác nhau / IP / 7 ngày liên tục**, tính cả đăng ký qua webadmin_update và đăng nhập game. Tài khoản thứ 6 bị từ chối trước khi vào game hoặc tạo tài khoản. Đồng thời không vượt 5 tài khoản online trên một IP. Tính cả tài khoản admin game, không có bỏ qua ngầm.
+- Mặc định tối đa **5 tài khoản khác nhau / IP / 7 ngày**, cộng chung đăng nhập và đăng ký; cùng một tài khoản chỉ tính một lần. Giới hạn đăng ký riêng là **3 tài khoản / 7 ngày**; giới hạn online là 5 tài khoản/IP. Áp dụng cả tài khoản admin game.
+- Thử đăng ký tài khoản thứ 4: không tạo tài khoản thứ 4, đưa IP vào blacklist và khóa 3 tài khoản đã đăng ký trên IP trong cửa sổ 7 ngày. Đăng nhập tài khoản thứ 6 khi chỉ có lịch sử đăng nhập: blacklist IP, giữ nguyên trạng thái khóa của các tài khoản.
+- Trường hợp trộn, ví dụ 4 tài khoản đăng nhập và 2 tài khoản mới đăng ký khác nhau: blacklist IP và khóa cả 2 tài khoản đăng ký trong 7 ngày; giữ nguyên trạng thái 4 tài khoản chỉ đăng nhập. Tài khoản đăng ký làm vượt tổng được lưu ở trạng thái khóa, thao tác trả thông báo bị chặn.
+- **Whitelist** bỏ giới hạn IP, vẫn kiểm tra mật khẩu, khóa tài khoản và bảo trì. **Blacklist thủ công** chặn mọi đăng nhập/đăng ký từ IP và ngắt phiên trên IP đó, không khóa tài khoản; tài khoản không bị khóa vẫn có thể dùng IP đủ điều kiện khác. Blacklist tự động giữ nguyên đến khi admin xử lý.
+- **Giới hạn riêng** chỉnh độc lập tổng tài khoản/7 ngày, đăng ký/7 ngày và online, mỗi giá trị 0–10000; 0 là không giới hạn. Thời hạn 0 là vĩnh viễn, hoặc 1–365 ngày. Hết hạn trở về mặc định 5/3/5. Có mẫu 10/9 và 20/19 để nhập nhanh.
 - Mỗi lần chặn tạo/cập nhật hồ sơ **Admin chưa xử lý** với lý do, IP, tài khoản nếu có, số lần và thời gian. Mức độ tăng khi số lần chặn hoặc số tài khoản tăng. Danh sách IP có thể mở để xem tài khoản và sự kiện trong 7 ngày.
-- Xử lý hồ sơ: đánh dấu đã xử lý, ghi chú, cấp ngoại lệ riêng cho cặp tài khoản/IP trong 1–30 ngày, thu hồi ngoại lệ, khóa và đăng xuất, hoặc đưa về chưa xử lý. Nhãn đã xử lý **không tự gỡ giới hạn**. Ngoại lệ 7 ngày không bỏ giới hạn 5 tài khoản online. Danh sách Đã xử lý giữ hồ sơ để xem và xử lý tiếp.
-- Hoạt động quá 7 ngày không còn tính vào giới hạn. Chặn theo IP không tự biến thành khóa tài khoản vĩnh viễn. Tài khoản có thể đăng nhập từ IP khác nếu IP đó còn suất và tài khoản không bị admin khóa.
+- Đánh dấu **Đã xử lý** chỉ cập nhật lịch sử. Muốn mở IP phải chọn whitelist, giới hạn riêng phù hợp hoặc trở về mặc định; lịch sử 7 ngày vẫn giữ nên IP còn vượt mức có thể bị chặn lại. Gỡ blacklist không tự mở tài khoản đã khóa: dùng nút **Khóa/Mở khóa** ngay trong lịch sử tài khoản của IP.
+- Dropdown xử lý IP hoạt động cả với hồ sơ chưa có ID tài khoản; chỉ thao tác khóa tài khoản cần ID. Ngoại lệ theo từng tài khoản/IP của bản cũ không còn bỏ qua cách đếm chung; dữ liệu cũ vẫn được giữ. Hoạt động quá 7 ngày không còn tính vào hạn mức; blacklist vẫn cần admin gỡ.
 - Database cũ chỉ có `account.ip_address` và lần đăng nhập gần nhất. Server đưa những lần gần nhất còn trong 7 ngày vào dữ liệu nguồn `snapshot`; không tạo giả lịch sử đăng ký. Lịch sử đầy đủ của các luồng đã tích hợp được ghi từ bản mới. Web đăng ký khác hoặc chương trình ghi trực tiếp DB cần tích hợp cùng quy tắc trước khi coi phần đăng ký đó đã được bảo vệ.
 - IP đăng ký qua webadmin_update là IP của người thực hiện tạo tài khoản; khi dùng ngrok đã cấu hình đúng, lấy địa chỉ do tunnel thêm vào cuối header. Đây là giám sát lạm dụng tài khoản theo IP, không thay hệ thống chống tấn công mạng ở VPS.
 

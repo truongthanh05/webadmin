@@ -41,7 +41,7 @@ trait AdminOperations {
     }
 
     public function operations(string $action, ?array $input = null): array {
-        $allowed = ['control','maintenance','notice','account','mobs','giftcodes','security/review','accounts/create'];
+        $allowed = ['control','maintenance','notice','account','mobs','giftcodes','security/review','security/policy','accounts/create'];
         if (!in_array($action, $allowed, true)) throw new PanelError('Thao tác quản trị không hợp lệ.');
         if ($input !== null) $input['admin'] = 'Quản trị ' . (int) ($_SESSION['admin_user'] ?? 0);
         $result = $this->bridge('admin/' . $action, $input, true);
@@ -52,6 +52,27 @@ trait AdminOperations {
         $this->db->exec("CREATE TABLE IF NOT EXISTS admin_ip_activity (ip VARCHAR(45) NOT NULL, account_id INT NOT NULL, kind VARCHAR(12) NOT NULL, first_seen BIGINT NOT NULL, last_seen BIGINT NOT NULL, attempts BIGINT NOT NULL DEFAULT 1, source VARCHAR(24) NOT NULL, PRIMARY KEY(ip,account_id,kind), KEY recent(last_seen,ip)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         $this->db->exec("CREATE TABLE IF NOT EXISTS admin_security_cases (id BIGINT AUTO_INCREMENT PRIMARY KEY, open_key CHAR(64) NULL UNIQUE, ip VARCHAR(45) NOT NULL, account_id INT NULL, username VARCHAR(20) NOT NULL, reason VARCHAR(24) NOT NULL, attempts INT NOT NULL DEFAULT 1, first_seen BIGINT NOT NULL, last_seen BIGINT NOT NULL, state VARCHAR(12) NOT NULL DEFAULT 'new', note VARCHAR(1000) NOT NULL DEFAULT '', action VARCHAR(24) NOT NULL DEFAULT '', reviewed_by VARCHAR(30) NOT NULL DEFAULT '', reviewed_at BIGINT NULL, KEY review(state,last_seen)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         $this->db->exec("CREATE TABLE IF NOT EXISTS admin_ip_exceptions (ip VARCHAR(45) NOT NULL, account_id INT NOT NULL, until_time BIGINT NOT NULL, PRIMARY KEY(ip,account_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        $this->db->exec("CREATE TABLE IF NOT EXISTS admin_ip_policies (ip VARCHAR(45) PRIMARY KEY,max_accounts INT NOT NULL,max_registrations INT NOT NULL DEFAULT 3,max_online INT NOT NULL,mode VARCHAR(12) NOT NULL DEFAULT 'custom',origin VARCHAR(12) NOT NULL DEFAULT 'admin',reason VARCHAR(32) NOT NULL DEFAULT '',until_time BIGINT NOT NULL DEFAULT 0,note VARCHAR(1000) NOT NULL DEFAULT '',updated_by VARCHAR(30) NOT NULL DEFAULT '',updated_at BIGINT NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        $columns = array_column($this->rows('SHOW COLUMNS FROM admin_ip_policies'), 'Field');
+        foreach (['max_registrations'=>"INT NOT NULL DEFAULT 3",'mode'=>"VARCHAR(12) NOT NULL DEFAULT 'custom'",'origin'=>"VARCHAR(12) NOT NULL DEFAULT 'admin'",'reason'=>"VARCHAR(32) NOT NULL DEFAULT ''"] as $column=>$definition) {
+            if (!in_array($column,$columns,true)) try { $this->db->exec("ALTER TABLE admin_ip_policies ADD `$column` $definition"); }
+            catch (PDOException $error) { if ((int)($error->errorInfo[1] ?? 0) !== 1060) throw $error; }
+        }
+    }
+
+    private static function normalizedIp(string $ip): string {
+        if (!filter_var($ip, FILTER_VALIDATE_IP)) throw new PanelError('IP không hợp lệ.');
+        $packed = inet_pton($ip);
+        if (strlen($packed) === 16 && substr($packed,0,12) === str_repeat("\0",10) . "\xff\xff") $packed = substr($packed,12);
+        return strlen($packed) === 16 ? implode(':', array_map(dechex(...), array_values(unpack('n8', $packed)))) : inet_ntop($packed);
+    }
+
+    private static function ipPolicyView(?array $row, int $now): array {
+        $active = $row !== null && ((int)$row['until_time'] === 0 || (int)$row['until_time'] > $now);
+        $mode = $active ? $row['mode'] : 'default';
+        return ['maxAccounts'=>$active?(int)$row['max_accounts']:5,'maxRegistrations'=>$active?(int)$row['max_registrations']:3,
+            'maxOnline'=>$active?(int)$row['max_online']:5,'until'=>$row?(int)$row['until_time']:0,'custom'=>$active,
+            'expired'=>$row !== null && !$active,'mode'=>$mode,'origin'=>$active?$row['origin']:'default','reason'=>$active?$row['reason']:''];
     }
 
     public function security(array $query): array {
@@ -61,7 +82,9 @@ trait AdminOperations {
         $state = ($query['state'] ?? 'new') === 'resolved' ? 'resolved' : 'new';
         $q = mb_substr(trim((string) ($query['q'] ?? '')), 0, 100);
         $ip = trim((string) ($query['ip'] ?? ''));
-        if ($ip !== '' && !filter_var($ip, FILTER_VALIDATE_IP)) throw new PanelError('IP không hợp lệ.');
+        if ($ip !== '') $ip = self::normalizedIp($ip);
+        $policyRows = $this->rows('SELECT * FROM admin_ip_policies ORDER BY updated_at DESC');
+        $policies = []; foreach ($policyRows as $rule) $policies[$rule['ip']] = $rule;
         $ips = $this->rows("SELECT t.ip,COUNT(DISTINCT t.account_id) accounts,COUNT(DISTINCT CASE WHEN t.kind='register' THEN t.account_id END) registrations,MAX(t.last_seen) last_seen, SUM(t.attempts) events,COUNT(DISTINCT CASE WHEN t.source='snapshot' THEN t.account_id END) snapshots,
             (SELECT COUNT(*) FROM admin_security_cases cs WHERE cs.ip=t.ip AND cs.state='new') open_cases
             FROM admin_ip_activity t WHERE t.last_seen>=? AND LOCATE(?,t.ip)>0 GROUP BY t.ip ORDER BY open_cases DESC,accounts DESC,last_seen DESC LIMIT 300", [$since, $q]);
@@ -69,44 +92,58 @@ trait AdminOperations {
             (SELECT until_time FROM admin_ip_exceptions ex WHERE ex.ip=cs.ip AND ex.account_id=cs.account_id) exception_until
             FROM admin_security_cases cs LEFT JOIN account a ON a.id=cs.account_id
             WHERE cs.state=? AND (LOCATE(?,cs.ip)>0 OR LOCATE(?,cs.username)>0) ORDER BY cs.last_seen DESC LIMIT 500", [$since, $state, $q, $q]);
-        $activity = $ip === '' ? [] : $this->rows("SELECT t.*,a.username,a.ban,a.last_time_login,a.create_time FROM admin_ip_activity t LEFT JOIN account a ON a.id=t.account_id WHERE t.ip=? AND t.last_seen>=? ORDER BY t.last_seen DESC LIMIT 500", [$ip, $since]);
+        $activity = $ip === '' ? [] : $this->rows("SELECT t.*,a.username,a.ban,a.active,a.last_time_login,a.create_time FROM admin_ip_activity t LEFT JOIN account a ON a.id=t.account_id WHERE t.ip=? AND t.last_seen>=? ORDER BY t.last_seen DESC LIMIT 500", [$ip, $since]);
         $summary = $this->rows("SELECT state,COUNT(*) count FROM admin_security_cases GROUP BY state");
+        foreach ($ips as &$entry) $entry['limits'] = self::ipPolicyView($policies[$entry['ip']] ?? null, $now); unset($entry);
+        foreach ($cases as &$entry) $entry['limits'] = self::ipPolicyView($policies[$entry['ip']] ?? null, $now); unset($entry);
+        $policyList = [];
+        foreach ($policyRows as $rule) if ($q === '' || stripos($rule['ip'], $q) !== false) {
+            $policyList[] = ['ip'=>$rule['ip'],'note'=>$rule['note'],'updatedBy'=>$rule['updated_by'],'updatedAt'=>(int)$rule['updated_at'],
+                'limits'=>self::ipPolicyView($rule,$now)];
+            if (count($policyList) >= 300) break;
+        }
         return ['ips' => $ips, 'cases' => $cases, 'activity' => $activity, 'summary' => $summary, 'state' => $state,
-            'serverTime' => $now, 'since' => $since, 'limits' => ['accounts' => 5, 'days' => 7, 'online' => 5],
+            'policies' => $policyList, 'ip' => $ip, 'policy' => self::ipPolicyView($policies[$ip] ?? null,$now),
+            'serverTime' => $now, 'since' => $since, 'limits' => ['accounts' => 5, 'registrations' => 3, 'days' => 7, 'online' => 5],
             'coverage' => 'Đăng nhập game và đăng ký qua webadmin_update được ghi từ bản cập nhật. Snapshot chỉ chứng minh lần đăng nhập gần nhất; dữ liệu cũ không có lịch sử IP đầy đủ. Đây là cảnh báo lạm dụng tài khoản theo IP, không phải kết luận DDoS.'];
     }
 
+    private function offlineIpBlock(string $ip,string $username,int $account,string $reason,array $limits,array $registered,int $now): array {
+        $this->rows("INSERT INTO admin_ip_policies(ip,max_accounts,max_registrations,max_online,mode,origin,reason,until_time,note,updated_by,updated_at) VALUES(?,?,?,?,'black','automatic',?,0,'Tự động chặn theo hoạt động 7 ngày','Hệ thống',?) ON DUPLICATE KEY UPDATE mode='black',origin='automatic',reason=VALUES(reason),until_time=0,note=VALUES(note),updated_by=VALUES(updated_by),updated_at=VALUES(updated_at)",[$ip,$limits['maxAccounts'],$limits['maxRegistrations'],$limits['maxOnline'],$reason,$now]);
+        if ($registered) $this->rows('UPDATE account SET ban=1,update_time=NOW() WHERE id IN ('.implode(',',array_fill(0,count($registered),'?')).')',array_values($registered));
+        $key=hash('sha256',$ip.':'.$account.':'.$reason);
+        $this->rows("INSERT INTO admin_security_cases(open_key,ip,account_id,username,reason,first_seen,last_seen) VALUES(?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE attempts=attempts+1,last_seen=VALUES(last_seen),username=VALUES(username)",[$key,$ip,$account?:null,$username,$reason,$now,$now]);
+        return ['blocked'=>'IP đã vào danh sách đen do vượt giới hạn 7 ngày. Các tài khoản đăng ký từ IP đã bị khóa; quản trị có thể xem và xử lý.'];
+    }
+
     public function trackedAccount(array $input): array {
-        $ip = (string) ($input['ip'] ?? '');
-        if (!filter_var($ip, FILTER_VALIDATE_IP)) throw new PanelError('Không xác định được IP tạo tài khoản.');
-        // inet_pton/ntop keeps IPv6 spellings consistent with the game-side canonical address.
-        $packed = inet_pton($ip);
-        if (strlen($packed) === 16 && substr($packed,0,12) === str_repeat("\0",10) . "\xff\xff") $packed = substr($packed,12);
-        $ip = strlen($packed) === 16 ? implode(':', array_map(dechex(...), array_values(unpack('n8', $packed)))) : inet_ntop($packed);
-        $input['ip'] = $ip;
-        if ($this->gameRunning()) return $this->operations('accounts/create', $input);
-        $this->ipTables();
-        $username = trim((string) ($input['username'] ?? ''));
-        if (!preg_match('/^[a-zA-Z0-9_]{3,20}$/D', $username)) throw new PanelError('Tên đăng nhập cần 3–20 ký tự chữ, số hoặc dấu gạch dưới.');
-        $password = self::password($input);
-        $now = (int) floor(microtime(true) * 1000);
-        $lock = 'nro-signup-' . substr(hash('sha256', $this->database . ':' . $ip), 0, 48);
-        if ((int) ($this->rows('SELECT GET_LOCK(?,5) locked', [$lock])[0]['locked'] ?? 0) !== 1) throw new PanelError('Đang có đăng ký khác từ IP này. Thử lại sau.', 409);
+        $ip=self::normalizedIp((string)($input['ip']??''));$input['ip']=$ip;
+        if($this->gameRunning())return $this->operations('accounts/create',$input);
+        $this->ipTables();$username=trim((string)($input['username']??''));
+        if(!preg_match('/^[a-zA-Z0-9_]{3,20}$/D',$username))throw new PanelError('Tên tài khoản cần 3–20 ký tự chữ, số hoặc dấu gạch dưới.');
+        $password=self::password($input);$now=(int)floor(microtime(true)*1000);
+        $lock='nro-signup-'.substr(hash('sha256',$this->database.':'.$ip),0,48);
+        if((int)($this->rows('SELECT GET_LOCK(?,5) locked',[$lock])[0]['locked']??0)!==1)throw new PanelError('IP đang có yêu cầu khác. Thử lại sau.',409);
         try {
-            // Recheck after the lock so a newly started game owns admission instead of racing this path.
-            if ($this->gameRunning()) return $this->operations('accounts/create', $input + ['ip' => $ip]);
-            $count = (int) $this->rows('SELECT COUNT(DISTINCT t.account_id) total FROM admin_ip_activity t WHERE t.ip=? AND t.last_seen>=? AND NOT EXISTS(SELECT 1 FROM admin_ip_exceptions ex WHERE ex.ip=t.ip AND ex.account_id=t.account_id AND ex.until_time>?)', [$ip, $now - 7 * 86400000, $now])[0]['total'];
-            if ($count >= 5) {
-                $key = hash('sha256', $ip . ':0:registration_limit');
-                $this->rows("INSERT INTO admin_security_cases(open_key,ip,username,reason,first_seen,last_seen) VALUES(?,?,?,'registration_limit',?,?) ON DUPLICATE KEY UPDATE attempts=attempts+1,last_seen=VALUES(last_seen),username=VALUES(username)", [$key,$ip,$username,$now,$now]);
-                throw new PanelError('IP này đã dùng đủ 5 tài khoản trong 7 ngày. Đăng ký bị chặn và đã báo quản trị.', 409);
-            }
-            return $this->transaction(function () use ($username,$password,$ip,$now): array {
-                $this->rows("INSERT INTO account(username,password,email,token,xsrf_token,newpass,active,is_admin,ip_address) VALUES(?,?,'','','','',1,0,?)", [$username,$password,$ip]);
-                $id = (int) $this->db->lastInsertId();
-                $this->rows("INSERT INTO admin_ip_activity(ip,account_id,kind,first_seen,last_seen,source) VALUES(?,?,'register',?,?,'webadmin')", [$ip,$id,$now,$now]);
-                return ['id' => $id, 'message' => 'Đã tạo tài khoản và ghi nhận IP đăng ký.'];
+            if($this->gameRunning())return $this->operations('accounts/create',$input);
+            $result=$this->transaction(function()use($ip,$username,$password,$now):array {
+                $rule=$this->rows('SELECT * FROM admin_ip_policies WHERE ip=?',[$ip])[0]??null;
+                $limits=self::ipPolicyView($rule,$now);
+                if($limits['mode']==='black')throw new PanelError('IP đang ở danh sách đen, không được đăng nhập hoặc đăng ký.',409);
+                if($this->rows('SELECT id FROM account WHERE username=?',[$username]))throw new PanelError('Tên tài khoản đã tồn tại.',409);
+                $events=$this->rows('SELECT account_id,kind FROM admin_ip_activity WHERE ip=? AND last_seen>=?',[$ip,$now-7*86400000]);
+                $registered=[];$accounts=[];
+                foreach($events as $event){$id=(int)$event['account_id'];$accounts[$id]=$id;if($event['kind']==='register')$registered[$id]=$id;}
+                if($limits['mode']!=='white'&&$limits['maxRegistrations']>0&&count($registered)>=$limits['maxRegistrations'])return $this->offlineIpBlock($ip,$username,0,'registration_limit',$limits,$registered,$now);
+                $this->rows("INSERT INTO account(username,password,email,token,xsrf_token,newpass,active,is_admin,ip_address) VALUES(?,?,'','','','',1,0,?)",[$username,$password,$ip]);
+                $id=(int)$this->db->lastInsertId();
+                $this->rows("INSERT INTO admin_ip_activity(ip,account_id,kind,first_seen,last_seen,source) VALUES(?,?,'register',?,?,'webadmin')",[$ip,$id,$now,$now]);
+                $accounts[$id]=$registered[$id]=$id;
+                if($limits['mode']!=='white'&&$limits['maxAccounts']>0&&count($accounts)>$limits['maxAccounts'])return $this->offlineIpBlock($ip,$username,$id,'mixed_limit',$limits,$registered,$now);
+                return ['id'=>$id,'message'=>'Đã tạo tài khoản và ghi nhận IP đăng ký.'];
             });
-        } finally { $this->rows('SELECT RELEASE_LOCK(?)', [$lock]); }
+            if(isset($result['blocked']))throw new PanelError($result['blocked'],409);
+            return $result;
+        } finally {$this->rows('SELECT RELEASE_LOCK(?)',[$lock]);}
     }
 }

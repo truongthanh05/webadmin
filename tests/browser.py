@@ -84,7 +84,7 @@ try:
     screenshot('dashboard.png')
     if os.getenv('NRO_TEST_OPERATIONS') == '1':
         if os.getenv('NRO_TEST_RESPONSES') == '1':
-            evaluate("""window.responseDropPaths = new Set(['/api/player/give','/api/operations/maintenance','/api/operations/notice','/api/accounts/edit','/api/operations/security/review']);
+            evaluate("""window.responseDropPaths = new Set(['/api/player/give','/api/operations/maintenance','/api/operations/notice','/api/accounts/edit','/api/operations/security/review','/api/operations/security/policy']);
             window.responseDrops = 0; window.givePostCount = 0; const responseFetch = window.fetch;
             window.fetch = async function(url, options) {
               const path = String(url); if (path === '/api/player/give' && options?.method === 'POST') window.givePostCount++;
@@ -145,14 +145,35 @@ try:
         wait("document.getElementById('giftcode-rows').textContent.includes('Tạm dừng')")
         screenshot('operations-giftcodes.png')
         evaluate("document.querySelector('[data-view=security]').click()")
-        wait("document.querySelectorAll('#security-cases button').length>0")
+        evaluate("document.querySelector('#security-search [name=q]').value='203.0.113.78';document.getElementById('security-search').requestSubmit()")
+        wait("document.querySelectorAll('#security-cases button').length>0 && document.getElementById('security-cases').textContent.includes('203.0.113.78')")
         evaluate("document.querySelector('#security-cases button').click()")
         wait("document.getElementById('security-dialog').open")
-        evaluate("document.querySelector('#security-review-form [name=note]').value='Browser reviewed';document.getElementById('security-review-form').requestSubmit()")
+        assert evaluate("document.querySelector('#security-review-form [name=action] option[value=ban]').disabled"), 'Account-only option requires a real account ID'
+        assert evaluate("!document.querySelector('#security-review-form [name=action] option[value=ip-white]').disabled && !document.querySelector('#security-review-form [name=action] option[value=ip-black]').disabled"), 'Whitelist and blacklist options work without an account ID'
+        assert evaluate("!document.querySelector('#security-review-form [name=action] option[value=ip-limits]').disabled"), 'IP action must work for blocked registration without an account'
+        evaluate("document.querySelector('#security-review-form [name=action]').value='ip-white';updateReviewAction();document.querySelector('#security-review-form [name=mode]').value='white';document.querySelector('#security-review-form [name=mode]').dispatchEvent(new Event('change'));document.querySelector('#security-review-form [name=note]').value='Browser reviewed';document.getElementById('security-review-form').requestSubmit()")
         wait("!document.getElementById('security-dialog').open")
         evaluate("document.querySelector('#security-search [name=state]').value='resolved';document.getElementById('security-search').requestSubmit()")
         wait("document.getElementById('security-cases').textContent.includes('Browser reviewed')")
         screenshot('operations-security.png')
+        assert evaluate("api('operations/security?ip=203.0.113.78').then(d=>d.policy.mode)")=='white', 'Review actually whitelists the IP, not just its case label'
+        evaluate("editIpPolicy('203.0.113.78',{mode:'custom',maxAccounts:10,maxRegistrations:9,maxOnline:10,until:0});document.getElementById('ip-policy-form').requestSubmit()")
+        wait("!document.querySelector('#ip-policy-form button.primary').disabled && document.getElementById('ip-policy-error').textContent.includes('Đã lưu')")
+        actual=evaluate("api('operations/security?ip=203.0.113.78').then(d=>d.policy)")
+        assert actual['maxAccounts']==10 and actual['maxRegistrations']==9 and actual['maxOnline']==10
+        evaluate("document.querySelector('#ip-policy-form [name=mode]').value='black';document.querySelector('#ip-policy-form [name=mode]').dispatchEvent(new Event('change'));document.getElementById('ip-policy-form').requestSubmit()")
+        wait("!document.querySelector('#ip-policy-form button.primary').disabled && document.getElementById('security-policies').textContent.includes('Blacklist')")
+        assert evaluate("api('operations/security?ip=203.0.113.78').then(d=>d.policy.mode)")=='black'
+        evaluate("document.querySelector('#ip-policy-form [name=mode]').value='white';document.querySelector('#ip-policy-form [name=mode]').dispatchEvent(new Event('change'));document.getElementById('ip-policy-form').requestSubmit()")
+        wait("!document.querySelector('#ip-policy-form button.primary').disabled && document.getElementById('security-policies').textContent.includes('Whitelist')")
+        evaluate("readSecurity('203.0.113.77')")
+        wait("document.querySelectorAll('#security-activity button').length>0")
+        evaluate("document.querySelector('#security-activity button').click()")
+        wait("document.getElementById('security-activity').textContent.includes('Mở khóa tài khoản')")
+        evaluate("document.querySelector('#security-activity button').click()")
+        wait("!document.getElementById('security-activity').textContent.includes('Mở khóa tài khoản')")
+
         evaluate("document.querySelector('#security-cases button').click()")
         wait("document.getElementById('security-dialog').open")
         evaluate("document.getElementById('security-review-form').requestSubmit()")
@@ -165,8 +186,8 @@ try:
         evaluate("api('logout', {})")
         assert not errors, json.dumps(errors,ensure_ascii=True)
         if os.getenv('NRO_TEST_RESPONSES') == '1':
-            assert evaluate('responseDrops') == 5, 'All five mutation responses should be lost and reconciled'
-        print(json.dumps({'operationsBrowser':'passed','javascriptErrors':len(errors),'views':5,'screenshots':6,'lostResponsesRecovered':5 if os.getenv('NRO_TEST_RESPONSES') == '1' else 0}))
+            assert evaluate('responseDrops') == 6, 'All six mutation responses should be lost and reconciled'
+        print(json.dumps({'operationsBrowser':'passed','javascriptErrors':len(errors),'views':5,'screenshots':6,'lostResponsesRecovered':6 if os.getenv('NRO_TEST_RESPONSES') == '1' else 0}))
         raise SystemExit(0)
     if os.getenv('NRO_TEST_LIVE_GIVE') == '1':
         wait("state.gameRunning===true")

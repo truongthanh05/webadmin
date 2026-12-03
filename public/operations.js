@@ -5,7 +5,7 @@ const operationState = {maps: [], codes: [], mob: null, case: null, code: null, 
 const opDate = value => value ? new Date(Number(value)).toLocaleString('vi-VN') : '—';
 const opCount = value => Number(value).toLocaleString('vi-VN');
 const opBadge = (text, level = '') => el('span', text, 'ops-badge ' + level);
-const opReason = {seven_day_limit: 'Tài khoản thứ 6 trong 7 ngày', registration_limit: 'Đăng ký vượt 5 tài khoản / 7 ngày', online_limit: 'Vượt 5 tài khoản online cùng lúc'};
+const opReason = {seven_day_limit:'Vượt tổng tài khoản đăng nhập trong 7 ngày',registration_limit:'Vượt số tài khoản đăng ký trong 7 ngày',mixed_limit:'Vượt tổng đăng nhập và đăng ký trong 7 ngày',online_limit:'Vượt số tài khoản online cùng lúc'};
 const giftStates = {active: 'Đang lưu hành', draft: 'Bản nháp', paused: 'Tạm dừng', revoked: 'Thu hồi'};
 const giftResources = {'-1': 'Vàng', '-2': 'Ngọc xanh', '-3': 'Hồng ngọc', '-4': 'Coupon'};
 
@@ -41,7 +41,7 @@ function paintMaintenance() {
   const left = Math.max(0, Number(control.maintenanceUntil) - (Date.now() - operationState.maintenanceOffset));
   byId('maintenance-state').textContent = left > 0
     ? `ĐANG BẢO TRÌ · Còn khoảng ${Math.ceil(left / 60000)} phút · Mở lại lúc ${opDate(control.maintenanceUntil)} · ${control.reason}`
-    : 'SERVER ĐANG MỞ · Người chơi có thể đăng nhập. Giới hạn: 5 tài khoản / IP trong 7 ngày và 5 tài khoản online / IP.';
+    : 'SERVER ĐANG MỞ · Người chơi có thể đăng nhập. Mặc định: tổng 5 tài khoản, 3 đăng ký trong 7 ngày và 5 online; từng IP có thể có whitelist, blacklist hoặc giới hạn riêng.';
   byId('maintenance-state').classList.toggle('error', left > 0);
   byId('maintenance-open').disabled = !left;
 }
@@ -154,57 +154,123 @@ function securityUrl(ip = '') {
   const form = byId('security-search').elements;
   return 'operations/security?' + new URLSearchParams({state: form.state.value, q: form.q.value, ip});
 }
-async function readSecurity(ip = '') {
-  const data = await api(securityUrl(ip));
-  byId('security-coverage').textContent = data.coverage;
-  const totals = Object.fromEntries(data.summary.map(entry => [entry.state, Number(entry.count)]));
+const policyNames = {default:'Bình thường',custom:'Giới hạn riêng',white:'Whitelist · tin cậy',black:'Blacklist · đã chặn'};
+const policyLimit = value => Number(value) === 0 ? 'Không giới hạn' : opCount(value);
+function policySummary(limits) {
+  if (limits?.mode === 'black') return 'Không cho đăng nhập / đăng ký từ IP';
+  if (limits?.mode === 'white') return 'Bỏ giới hạn IP; trạng thái tài khoản vẫn được kiểm tra';
+  return `Tổng ${policyLimit(limits?.maxAccounts ?? 5)} · đăng ký ${policyLimit(limits?.maxRegistrations ?? 3)} / 7 ngày · online ${policyLimit(limits?.maxOnline ?? 5)}`;
+}
+function fillIpPolicy(form, limits = {}) {
+  const f=form.elements;
+  f.mode.value=limits.mode || 'default';f.maxAccounts.value=limits.maxAccounts ?? 5;
+  f.maxRegistrations.value=limits.maxRegistrations ?? 3;f.maxOnline.value=limits.maxOnline ?? 5;
+  f.policyDays.value=Number(limits.until)>Date.now()?Math.ceil((Number(limits.until)-Date.now())/86400000):0;
+  updateIpPolicyFields(form);
+}
+function updateIpPolicyFields(form) {
+  const f=form.elements, mode=f.mode.value;
+  for(const name of ['maxAccounts','maxRegistrations','maxOnline']){f[name].disabled=mode!=='custom';f[name].closest('label').hidden=mode!=='custom';}
+  f.policyDays.disabled=mode==='default';
+}
+function ipPolicyBody(form) {
+  const f=form.elements;
+  return {mode:f.mode.value,maxAccounts:Number(f.maxAccounts.value),maxRegistrations:Number(f.maxRegistrations.value),maxOnline:Number(f.maxOnline.value),days:Number(f.policyDays.value)};
+}
+function editIpPolicy(ip, limits, note='') {
+  const form=byId('ip-policy-form');form.elements.ip.value=ip;form.elements.note.value=note;
+  fillIpPolicy(form,limits);message('',false,byId('ip-policy-error'));form.scrollIntoView({behavior:'smooth',block:'center'});
+}
+function paintIpPolicies() {
+  const filter=byId('ip-policy-filter').value;
+  const policies=(operationState.ipPolicies||[]).filter(p=>filter==='all'||(filter==='expired'?p.limits.expired:p.limits.mode===filter));
+  byId('security-policies').replaceChildren(...(policies.length?policies.map(p=>row(
+    detail(p.ip,`${policyNames[p.limits.mode]}${p.limits.reason?' · '+(opReason[p.limits.reason]||p.limits.reason):''}${p.note?' · '+p.note:''}`),policySummary(p.limits),
+    detail(p.limits.expired?'Đã hết hạn':Number(p.limits.until)?opDate(p.limits.until):'Vĩnh viễn',p.updatedBy+(p.limits.origin==='automatic'?' · Tự động':'')),
+    button('Chỉnh IP',()=>editIpPolicy(p.ip,p.limits,p.note)))):[emptyRow(4,'Chưa có IP trong bộ lọc này.')]));
+}
+async function toggleIpAccount(entry,ip) {
+  const ban=Number(entry.ban)?0:1;
+  if(!confirm(`${ban?'Khóa và đăng xuất':'Mở khóa'} tài khoản ${entry.username} (#${entry.account_id})?`))return;
+  const result=await submitAccountEdit({id:Number(entry.account_id),active:Number(entry.active),ban,password:''},async()=>message('Đang chờ xác nhận trạng thái tài khoản…'));
+  message(result.message);
+  if(!result.commandState||result.commandState==='completed')try{await readSecurity(ip);}catch{message('Đã lưu tài khoản. Bấm Lọc / làm mới để cập nhật danh sách.');}
+}
+async function readSecurity(ip = operationState.securityIp || '') {
+  const data=await api(securityUrl(ip));operationState.securityIp=ip;operationState.ipPolicies=data.policies||[];
+  byId('security-coverage').textContent=data.coverage;
+  const totals=Object.fromEntries(data.summary.map(entry=>[entry.state,Number(entry.count)]));
   byId('security-metrics').replaceChildren(...[
-    ['Admin chưa xử lý', totals.new || 0], ['Đã xử lý', totals.resolved || 0], ['IP có hoạt động · danh sách hiện tại', data.ips.length],
-  ].map(([label, value]) => { const card = el('div', label, 'ops-metric'); card.append(el('strong', opCount(value))); return card; }));
-  byId('security-cases').replaceChildren(...(data.cases.length ? data.cases.map(entry => {
-    const info = detail(entry.ip, `${entry.username || 'Chưa tạo tài khoản'}${entry.account_id ? ' · #' + entry.account_id : ''}`);
-    if (entry.note) info.append(el('small', `Ghi chú: ${entry.note}`));
-    if (entry.reviewed_by) info.append(el('small', `${entry.reviewed_by} · ${opDate(entry.reviewed_at)}`));
-    const level = Number(entry.attempts) >= 20 || Number(entry.accounts) >= 10 ? 'danger' : 'warn';
-    const reason = detail(opReason[entry.reason] || entry.reason, `${entry.attempts} lần chặn · ${entry.accounts} tài khoản / 7 ngày`);
-    reason.prepend(opBadge(level === 'danger' ? 'Cao' : 'Cần xem xét', level), document.createTextNode(' '));
-    const status = detail(entry.state === 'new' ? 'Admin chưa xử lý' : 'Đã xử lý', Number(entry.ban) ? 'Tài khoản đang khóa' : '');
-    if (Number(entry.exception_until) > Date.now()) status.append(el('small', `Ngoại lệ tới ${opDate(entry.exception_until)}`));
-    return row(info, reason, opDate(entry.last_seen), status, button('Xem / xử lý', () => reviewCase(entry)));
-  }) : [emptyRow(5, 'Không có hồ sơ trong bộ lọc này.')]));
-  byId('security-ips').replaceChildren(...(data.ips.length ? data.ips.map(entry => row(
-    detail(entry.ip, Number(entry.snapshots) ? `${entry.snapshots} tài khoản có dữ liệu snapshot` : ''),
-    opBadge(entry.accounts, Number(entry.accounts) >= 5 ? 'warn' : ''), entry.registrations,
-    entry.open_cases, button('Xem tài khoản', () => readSecurity(entry.ip)))) : [emptyRow(5, 'Chưa có lịch sử IP. Hãy khởi động server đã cập nhật.')]));
-  byId('security-ip-detail').hidden = !ip;
-  if (ip) {
-    byId('security-ip-title').textContent = `Hoạt động của ${ip} · 7 ngày`;
-    byId('security-activity').replaceChildren(...(data.activity.length ? data.activity.map(entry => row(
-      detail(entry.username || `#${entry.account_id}`, `#${entry.account_id}${Number(entry.ban) ? ' · Đang khóa' : ''}`),
-      entry.kind === 'register' ? 'Đăng ký' : 'Đăng nhập', detail(opDate(entry.first_seen), opDate(entry.last_seen)),
-      entry.source === 'snapshot' ? 'Snapshot IP gần nhất (dữ liệu một phần)' : entry.source)) : [emptyRow(4, 'Không có sự kiện còn trong cửa sổ 7 ngày.')]));
+    ['Admin chưa xử lý',totals.new||0],['Đã xử lý',totals.resolved||0],['IP có hoạt động',data.ips.length],
+  ].map(([label,value])=>{const card=el('div',label,'ops-metric');card.append(el('strong',opCount(value)));return card;}));
+  byId('security-cases').replaceChildren(...(data.cases.length?data.cases.map(entry=>{
+    const info=detail(entry.ip,`${entry.username||'Chưa tạo tài khoản'}${entry.account_id?' · #'+entry.account_id:''}`);
+    if(entry.note)info.append(el('small',`Ghi chú: ${entry.note}`));
+    if(entry.reviewed_by)info.append(el('small',`${entry.reviewed_by} · ${opDate(entry.reviewed_at)}`));
+    const level=entry.limits?.mode==='black'?'danger':'warn';
+    const reason=detail(opReason[entry.reason]||entry.reason,`${entry.attempts} lần chặn · ${entry.accounts} tài khoản khác nhau / 7 ngày`);
+    reason.prepend(opBadge(level==='danger'?'IP trong blacklist':'Cần xem xét',level),document.createTextNode(' '));
+    const status=detail(entry.state==='new'?'Admin chưa xử lý':'Đã xử lý',Number(entry.ban)?'Tài khoản đang khóa':'');
+    status.append(el('small',`Hiện tại: ${policyNames[entry.limits?.mode||'default']}`),el('small',policySummary(entry.limits)));
+    return row(info,reason,opDate(entry.last_seen),status,button('Xem / xử lý',()=>reviewCase(entry)));
+  }):[emptyRow(5,'Không có hồ sơ trong bộ lọc này.')]));
+  byId('security-ips').replaceChildren(...(data.ips.length?data.ips.map(entry=>{
+    const actions=el('div',undefined,'status-tools');actions.append(button('Xem tài khoản',()=>readSecurity(entry.ip)),button('Chỉnh IP',()=>editIpPolicy(entry.ip,entry.limits)));
+    return row(detail(entry.ip,`${policyNames[entry.limits?.mode||'default']} · ${policySummary(entry.limits)}`),opBadge(entry.accounts,entry.limits?.mode==='black'?'danger':''),entry.registrations,entry.open_cases,actions);
+  }):[emptyRow(5,'Chưa có lịch sử IP.')]));
+  paintIpPolicies();byId('security-ip-detail').hidden=!ip;
+  if(ip){
+    byId('security-ip-title').textContent=`Hoạt động của ${ip} · 7 ngày · ${policyNames[data.policy?.mode||'default']}`;
+    byId('security-activity').replaceChildren(...(data.activity.length?data.activity.map(entry=>row(
+      detail(entry.username||`#${entry.account_id}`,`#${entry.account_id}${Number(entry.ban)?' · Đang khóa':''}`),entry.kind==='register'?'Đăng ký':entry.kind==='login_block'?'Đăng nhập bị chặn':'Đăng nhập',detail(opDate(entry.first_seen),opDate(entry.last_seen)),
+      entry.source==='snapshot'?'Snapshot IP gần nhất (một phần)':entry.source,
+      entry.username&&entry.active!==null?button(Number(entry.ban)?'Mở khóa tài khoản':'Khóa tài khoản',()=>toggleIpAccount(entry,ip)):'Tài khoản không còn tồn tại')):[emptyRow(5,'Không có hoạt động trong cửa sổ 7 ngày.')]));
   }
 }
-function reviewCase(entry) {
-  operationState.case = entry;
-  byId('security-review-title').textContent = `Hồ sơ #${entry.id} · ${entry.ip}`;
-  byId('security-review-info').textContent = `${entry.username || 'Đăng ký chưa thành công'} · ${opReason[entry.reason] || entry.reason}`;
-  const form = byId('security-review-form').elements;
-  form.note.value = entry.note || ''; form.days.value = 7; form.action.value = entry.state === 'new' ? 'resolve' : 'reopen';
-  for (const option of form.action.options) option.disabled = !entry.account_id && ['allow','ban','revoke'].includes(option.value);
-  message('', false, byId('security-review-error'));
-  byId('security-dialog').showModal();
+function updateReviewAction() {
+  const form=byId('security-review-form'),f=form.elements,action=f.action.value,policy=['ip-limits','ip-white','ip-black'].includes(action);
+  byId('security-case-policy').hidden=!policy;
+  for(const control of byId('security-case-policy').querySelectorAll('input,select,button'))control.disabled=!policy;
+  if(policy){if(action==='ip-white')f.mode.value='white';if(action==='ip-black')f.mode.value='black';updateIpPolicyFields(form);f.mode.disabled=action!=='ip-limits';}
+  byId('security-case-policy').querySelector('[data-ip-presets]').hidden=action!=='ip-limits';
 }
-opSubmit('security-search', () => readSecurity());
-byId('security-search').elements.state.addEventListener('change', () => run(() => readSecurity()));
-opSubmit('security-review-form', async () => {
-  const form = byId('security-review-form').elements;
-  if (form.action.value === 'ban' && !confirm('Khóa và đăng xuất ngay tài khoản trong hồ sơ này?')) return;
-  const result = await submitCommand('security/review', {id: Number(operationState.case.id), action: form.action.value, note: form.note.value, days: Number(form.days.value)}, async () => message('Server đang xử lý hồ sơ và phiên tài khoản…', false, byId('security-review-error')));
-  if (result.commandState && result.commandState !== 'completed') { message(result.message, false, byId('security-review-error')); return; }
-  byId('security-dialog').close(); message(result.message);
-  try { await readSecurity(); } catch { message('Đã xử lý hồ sơ. Bấm Làm mới để tải lại danh sách.'); }
-}, 'security-review-error');
+function reviewCase(entry) {
+  operationState.case=entry;byId('security-review-title').textContent=`Hồ sơ #${entry.id} · ${entry.ip}`;
+  byId('security-review-info').textContent=`${entry.username||'Đăng ký chưa thành công'} · ${opReason[entry.reason]||entry.reason}`;
+  const form=byId('security-review-form'),f=form.elements;
+  f.note.value=entry.note||'';fillIpPolicy(form,entry.limits);
+  f.action.value=entry.state==='new'&&(!entry.account_id||entry.limits?.mode==='black')?'ip-limits':entry.state==='new'?'resolve':'reopen';
+  for(const option of f.action.options)option.disabled=!entry.account_id&&option.value==='ban';
+  byId('security-case-scope').textContent=entry.account_id?'Quy tắc IP áp dụng toàn IP. Khóa/mở tài khoản là thao tác riêng; đánh dấu hồ sơ không tự gỡ blacklist.':'Hồ sơ này chưa có tài khoản được tạo. Lựa chọn khóa tài khoản không áp dụng; hãy chọn Whitelist, Blacklist, Chỉnh IP hoặc Gỡ quy tắc IP.';
+  updateReviewAction();message('',false,byId('security-review-error'));byId('security-dialog').showModal();
+}
+for(const form of [byId('ip-policy-form'),byId('security-review-form')]) {
+  form.elements.mode.addEventListener('change',()=>updateIpPolicyFields(form));
+  form.querySelectorAll('[data-ip-preset]').forEach(btn=>btn.addEventListener('click',()=>{
+    const n=Number(btn.dataset.ipPreset);form.elements.mode.value='custom';form.elements.maxAccounts.value=n;form.elements.maxRegistrations.value=n-1;form.elements.maxOnline.value=n;updateIpPolicyFields(form);
+  }));
+}
+byId('ip-policy-filter').addEventListener('change',paintIpPolicies);
+byId('security-review-form').elements.action.addEventListener('change',updateReviewAction);
+opSubmit('security-search',()=>readSecurity());
+byId('security-search').elements.state.addEventListener('change',()=>run(()=>readSecurity()));
+opSubmit('ip-policy-form',async()=>{
+  const form=byId('ip-policy-form'),body={...ipPolicyBody(form),ip:form.elements.ip.value.trim(),note:form.elements.note.value};
+  const result=await submitCommand('security/policy',body,async()=>message('Đang xác nhận quy tắc IP…',false,byId('ip-policy-error')));
+  message(result.message,false,byId('ip-policy-error'));
+  if(!result.commandState||result.commandState==='completed')try{await readSecurity(body.ip);}catch{message('Đã lưu quy tắc IP. Bấm Lọc / làm mới để tải danh sách.');}
+},'ip-policy-error');
+opSubmit('security-review-form',async()=>{
+  const form=byId('security-review-form'),f=form.elements;
+  if(f.action.value==='ban'&&!confirm('Khóa và đăng xuất ngay tài khoản trong hồ sơ?'))return;
+  const body={id:Number(operationState.case.id),action:f.action.value,note:f.note.value,days:Number(f.policyDays.value)};
+  if(f.action.value==='ip-limits')Object.assign(body,ipPolicyBody(form));
+  const result=await submitCommand('security/review',body,async()=>message('Đang chờ server xác nhận xử lý…',false,byId('security-review-error')));
+  if(result.commandState&&result.commandState!=='completed'){message(result.message,false,byId('security-review-error'));return;}
+  byId('security-dialog').close();message(result.message);
+  try{await readSecurity(operationState.case.ip);}catch{message('Đã xử lý hồ sơ. Bấm Lọc / làm mới để tải lại.');}
+},'security-review-error');
+updateIpPolicyFields(byId('ip-policy-form'));
 
 async function readGiftcodes() {
   operationState.codes = (await api('operations/giftcodes')).codes;

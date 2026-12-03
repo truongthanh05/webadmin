@@ -154,6 +154,7 @@ try {
         ['POST', '/api/operations/giftcodes'] => $panel->operations('giftcodes', $body),
         ['GET', '/api/operations/security'] => $panel->security($_GET),
         ['POST', '/api/operations/security/review'] => $panel->operations('security/review', $body),
+        ['POST', '/api/operations/security/policy'] => $panel->operations('security/policy', $body),
         ['GET', '/api/dashboard'] => $panel->dashboard(),
         ['GET', '/api/tables'] => ['tables' => $panel->tables()],
         ['GET', '/api/records'] => $panel->records($_GET),

@@ -1,4 +1,7 @@
-<?php $escape = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES, 'UTF-8'); ?>
+<?php
+/** @var bool $loggedIn Authentication result supplied by router.php. */
+$escape = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
+?>
 <!doctype html>
 <html lang="vi">
 <head>
@@ -200,7 +203,7 @@
                   <label>HP gốc <input name="bossHp" type="number" min="1" required></label>
                   <label>KI gốc <input name="bossMp" type="number" min="1" max="2000000000" required></label>
                   <label>Sức đánh gốc <input name="bossDamage" type="number" min="1" max="2000000000" required></label>
-                  <label>Giáp gốc <input name="bossArmor" type="number" min="0" max="536870911" aria-describedby="boss-armor-help" required></label>
+                  <label>Giáp gốc <input name="bossArmor" type="number" min="0" max="100000000000000" aria-describedby="boss-armor-help" required></label>
                   <label>Chí mạng (%) <input name="bossCrit" type="number" min="0" max="100" required></label>
                 </div>
                 <p id="boss-armor-help" class="muted">Game tính 1 giáp gốc thành 4 giáp.</p>

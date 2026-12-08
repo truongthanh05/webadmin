@@ -14,11 +14,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\webadmin_update\run.ps1
 
 Vào **http://127.0.0.1:8790**. Xem lại mã mà không mở server web bằng `run.ps1 -ShowKeys`.
 
-- Hai mã nằm riêng trong `webadmin_update/.panel-key-1` và `.panel-key-2`; không gọi launcher cũ để tạo mã, không dùng khóa cầu nối Java làm mã đăng nhập web.
+- Mỗi lần khởi động bằng `run.bat` hoặc `run.ps1`, web sinh **hai mã ngẫu nhiên mới**, khác nhau và không trùng với bất kỳ mã nào của lần chạy ngay trước. Hai mã được lưu trong `webadmin_update/.panel-key-1` và `.panel-key-2`; không dùng khóa cầu nối Java làm mã đăng nhập web. Mã và phiên đăng nhập cũ hết hiệu lực sau khi khởi động lại.
 - Mỗi mã chỉ có **một phiên trình duyệt hoạt động đồng thời**. Hai mã cho phép hai người cùng vào; dùng một mã trong trình duyệt/profil khác khi đang có người dùng sẽ bị từ chối. Nhiều tab cùng cookie của một trình duyệt vẫn là một phiên.
 - Đăng xuất bằng nút Khóa panel sẽ giải phóng mã ngay. Nếu đóng trình duyệt/mất kết nối, mã tự rảnh sau tối đa **180 giây** không có heartbeat. Trang gửi heartbeat mỗi 45 giây. Phiên có thời hạn tối đa 12 giờ.
 - Không khóa theo IP: hai người cùng mạng hoặc đi qua cùng ngrok vẫn dùng được hai mã độc lập. Đây là giới hạn phiên đồng thời, không phải xác minh danh tính/hardware của người giữ mã.
-- Thay mã của một người trong tệp tương ứng sẽ vô hiệu phiên của người đó mà không ảnh hưởng người còn lại. Mã phải gồm 48 ký tự hex thường, hai mã khác nhau. Dừng panel trước khi đổi tệp; có thể đổi tên tệp mã rồi chạy lại để tạo mã ngẫu nhiên mới.
+- Mã gồm 48 ký tự hex được sinh bằng bộ tạo số ngẫu nhiên mật mã. `run.ps1 -ShowKeys` chỉ xem lại mã đang dùng, không đổi mã hoặc mở thêm server. `-InitializeKey` tạo cặp mã mới mà không mở server; không dùng khi panel đang chạy. Nếu cổng hoặc bộ mã đang được panel khác sử dụng, lần chạy thứ hai dừng và giữ mã đang hoạt động.
 - Trang và lịch sử hiển thị Quản trị 1/2 để phân biệt người thao tác. Không đưa các tệp mã và `.runtime` vào Git.
 
 PHP cần 8.1+, `pdo_mysql`, `mbstring` và sessions. Khi đặt web ở `C:/NRO/webadmin_update`, web tự tìm cấu hình tại `../NRONG_source/SRC_NRO/Config.properties`, dùng đúng cấu hình MySQL như web cũ. Nếu đặt web cạnh thư mục `SRC_NRO` như bố cục cũ, đường dẫn `../SRC_NRO/Config.properties` vẫn được hỗ trợ. Icon và khóa cầu nối được lấy theo cùng thư mục server đã tìm thấy; không phụ thuộc thư mục đang đứng khi chạy lệnh. Cầu nối live, nếu server đang cung cấp, chỉ được đọc/dùng theo cơ chế cũ; nó vẫn có khóa riêng `web/.panel-key`. Web không cần tài khoản admin game. Riêng API cấp vật phẩm online được bổ sung vào cầu nối server theo yêu cầu, cần cập nhật JAR một lần. `NRO_ADMIN_CONFIG` có thể chỉ định một tệp cấu hình riêng khi cần.

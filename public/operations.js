@@ -1,7 +1,7 @@
 'use strict';
 
 const operationViews = ['mobs', 'control', 'security', 'giftcodes'];
-const operationState = {maps: [], codes: [], mob: null, case: null, code: null, maintenance: null, maintenanceOffset: 0};
+const operationState = {maps: [], codes: [], mob: null, case: null, code: null, maintenance: null, maintenanceOffset: 0, maintenanceVerifiedAt: 0};
 const opDate = value => value ? new Date(Number(value)).toLocaleString('vi-VN') : '—';
 const opCount = value => Number(value).toLocaleString('vi-VN');
 const opBadge = (text, level = '') => el('span', text, 'ops-badge ' + level);
@@ -30,7 +30,11 @@ function opSubmit(id, action, output) {
 document.querySelectorAll('[data-close]').forEach(node => node.addEventListener('click', () => byId(node.dataset.close).close()));
 
 async function readControl() {
-  operationState.maintenance = await api('operations/control');
+  operationState.maintenanceVerifiedAt = 0;
+  paintMaintenance();
+  try { operationState.maintenance = await api('operations/control'); }
+  catch (error) { paintMaintenance(); throw error; }
+  operationState.maintenanceVerifiedAt = Date.now();
   if (Number.isFinite(Number(operationState.maintenance.serverTime))) operationState.maintenanceOffset = Date.now() - Number(operationState.maintenance.serverTime);
   paintMaintenance();
 }
@@ -39,13 +43,40 @@ function paintMaintenance() {
   const control = operationState.maintenance;
   if (!control) return;
   const left = Math.max(0, Number(control.maintenanceUntil) - (Date.now() - operationState.maintenanceOffset));
-  byId('maintenance-state').textContent = left > 0
+  byId('maintenance-state').textContent = control.maintenance && ['saving','failed'].includes(control.saveStatus)
+    ? 'ĐANG BẢO TRÌ LƯU DỮ LIỆU · Chưa tự mở đăng nhập khi còn dữ liệu chưa lưu. Không tắt Java.'
+    : control.maintenance && !left
+    ? 'ĐANG GIỮ BẢO TRÌ · Chưa lưu xong dữ liệu; không tự mở đăng nhập. Không tắt Java.'
+    : left > 0
     ? `ĐANG BẢO TRÌ · Còn khoảng ${Math.ceil(left / 60000)} phút · Mở lại lúc ${opDate(control.maintenanceUntil)} · ${control.reason}`
     : 'SERVER ĐANG MỞ · Người chơi có thể đăng nhập. Mặc định: tổng 5 tài khoản, 3 đăng ký trong 7 ngày và 5 online; từng IP có thể có whitelist, blacklist hoặc giới hạn riêng.';
-  byId('maintenance-state').classList.toggle('error', left > 0);
-  byId('maintenance-open').disabled = !left;
+  byId('maintenance-state').classList.toggle('error', !!control.maintenance);
+  const fresh = Date.now() - operationState.maintenanceVerifiedAt < 15000;
+  const safe = fresh && left > 0 && control.maintenance === true && control.safeToStop === true && control.saveStatus === 'saved';
+  const output = byId('maintenance-save-result');
+  output.textContent = safe
+    ? `ĐÃ LƯU XONG — CÓ THỂ TẮT SERVER BẰNG CTRL+C · Nhân vật: ${opCount(control.saved)}/${opCount(control.total)}. Chỉ tắt khi trạng thái bảo trì này còn hiệu lực.`
+    : !fresh ? 'CHƯA XÁC NHẬN — Chưa nhận được trạng thái mới từ Java. Không tắt server.'
+    : control.saveStatus === 'saving' ? `ĐANG LƯU ${opCount(control.saved)}/${opCount(control.total)} nhân vật — Đợi xác nhận, chưa tắt server.`
+    : control.saveStatus === 'failed' ? `CHƯA AN TOÀN ĐỂ TẮT SERVER · Đã lưu ${opCount(control.saved)}/${opCount(control.total)} nhân vật. Kiểm tra lỗi DB rồi bấm Thực thi bảo trì để thử lưu lại.`
+    : 'CHƯA XÁC NHẬN LƯU — Bật bảo trì và chờ xác nhận trước khi tắt server.';
+  output.classList.toggle('error', !safe);
+  byId('maintenance-save-errors').hidden = !(control.saveErrors || []).length;
+  byId('maintenance-save-errors').textContent = (control.saveErrors || []).map(entry =>
+    [entry.accountId ? `Tài khoản #${entry.accountId}` : '', entry.name || '', entry.message || 'Lưu thất bại'].filter(Boolean).join(' · ')
+  ).join('\n');
+  byId('maintenance-open').disabled = !fresh || !left || ['saving','failed'].includes(control.saveStatus);
+  byId('maintenance-form').querySelector('button[type="submit"]').disabled = fresh && control.saveStatus === 'saving';
 }
-setInterval(() => { if (state.view === 'control') paintMaintenance(); }, 10000);
+let maintenancePollRunning = false;
+setInterval(async () => {
+  if (state.view !== 'control') return;
+  paintMaintenance();
+  if (maintenancePollRunning) return;
+  maintenancePollRunning = true;
+  try { await readControl(); } catch { /* never keep a stale safe-to-stop confirmation */ }
+  finally { maintenancePollRunning = false; }
+}, 2000);
 
 byId('notice-form').elements.scope.addEventListener('change', () => {
   const single = byId('notice-form').elements.scope.value === 'account';
@@ -64,15 +95,17 @@ opSubmit('notice-form', async () => {
 opSubmit('maintenance-form', async () => {
   const form = byId('maintenance-form').elements;
   if (!confirm(`Đóng đăng nhập trong ${form.minutes.value} phút và đăng xuất toàn bộ người chơi ngay?`)) return;
+  // A deliberate retry after a known save failure needs a fresh receipt ID.
+  if (operationState.maintenance?.saveStatus === 'failed' && Date.now() - operationState.maintenanceVerifiedAt < 15000) clearMutation('command-maintenance');
   const result = await submitCommand('maintenance', {minutes: Number(form.minutes.value), reason: form.reason.value}, async () => {
-    message('Server đã ghi nhận yêu cầu bảo trì, đang lưu và ngắt các phiên.');
+    message('Server đang lưu và ngắt các phiên. Chưa được tắt Java.');
     try { await readControl(); } catch { }
   });
   if (!result.commandState || result.commandState === 'completed') {
-    operationState.maintenance = result; paintMaintenance();
-    message(result.maintenance
-      ? `Đã bật bảo trì, ngắt ${result.kicked} phiên. Tự mở lại lúc ${opDate(result.maintenanceUntil)}.`
-      : `Đã xử lý yêu cầu; thời hạn bảo trì của lượt này đã hết. Số phiên đã ngắt: ${result.kicked}.`);
+    // A receipt is historical. Only the fresh control endpoint can authorize Ctrl+C.
+    message(result.saveStatus === 'failed'
+      ? 'Có dữ liệu chưa lưu được. Không tắt Java; xem lỗi và thực thi bảo trì lại sau khi xử lý.'
+      : 'Đã xử lý yêu cầu bảo trì. Đang kiểm tra trạng thái lưu hiện tại…', result.saveStatus === 'failed');
   } else message(result.message || 'Server vẫn đang xử lý bảo trì. Kiểm tra lại bằng cùng mã yêu cầu.');
   try { await readControl(); } catch { }
 });

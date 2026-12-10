@@ -487,7 +487,7 @@ final class Panel {
             $cfg['ticketCurrency'] = self::number($cfg['ticketCurrency'] ?? null, 0, 4, 'Loại tiền');
             if (!in_array($cfg['ticketCurrency'], [0,1,3,4], true)) throw new PanelError('Chỉ dùng vàng, ngọc xanh, Hồng Ngọc hoặc coupon.');
             $cfg['ticketPrice'] = self::number($cfg['ticketPrice'] ?? null, 0, 10_000_000_000_000, 'Giá vé');
-            if ($cfg['shopEnabled'] && $cfg['ticketPrice'] < 1) throw new PanelError('Hãy đặt giá vé trước khi mở bán.');
+            if (!array_key_exists('shop',$cfg) && $cfg['shopEnabled'] && $cfg['ticketPrice'] < 1) throw new PanelError('Hãy đặt giá vé trước khi mở bán.');
             $template = function (mixed $value): int {
                 $id = self::number($value, 0, 32767, 'ID vật phẩm');
                 if (!$this->rows('SELECT id FROM item_template WHERE id=? AND type>=0', [$id])) throw new PanelError("Vật phẩm #{$id} không tồn tại.");
@@ -504,8 +504,9 @@ final class Panel {
                     if (!$this->rows('SELECT id FROM item_option_template WHERE id=?', [$id])) throw new PanelError('Option không tồn tại.');
                     $options[] = [$id,$param];
                 }
+                if (count($options)>100 || count(array_unique(array_column($options,0)))!==count($options)) throw new PanelError('Option tối đa 100 dòng, không trùng mã.');
                 $vip[] = ['item'=>$template($entry['item'] ?? null), 'quantity'=>self::number($entry['quantity'] ?? null,1,99999,'Số lượng thưởng'),
-                    'rate'=>$rate, 'pity'=>($entry['pity'] ?? false) === true, 'options'=>$options];
+                    'rate'=>$rate, 'pity'=>($entry['pity'] ?? false) === true, 'options'=>$options, 'customOptions'=>($entry['customOptions'] ?? false) === true];
             }
             if ($rates > 210000) throw new PanelError('Tổng tỷ lệ VIP vượt 21%. Không thể giảm Ngọc Rồng 7 sao xuống dưới 0%.');
             $exchange = [];
@@ -514,18 +515,37 @@ final class Panel {
                 if (in_array($id,[820,821],true)) throw new PanelError('Không dùng vé quay làm vật phẩm đổi vé.');
                 $exchange[]=['item'=>$id,'ticket'=>$ticket,'quantity'=>self::number($entry['quantity'] ?? null,1,99999,'Số vé nhận')];
             }
+            $shop = null;
+            if (array_key_exists('shop',$cfg)) {
+                if (!is_array($cfg['shop']) || !array_is_list($cfg['shop']) || count($cfg['shop'])>50) throw new PanelError('Shop vé tối đa 50 dòng mỗi vòng.');
+                $shop=[];
+                foreach ($cfg['shop'] as $entry) {
+                    if (!is_array($entry)) throw new PanelError('Dòng Shop vé không hợp lệ.');
+                    $currency=self::number($entry['currency']??null,0,4,'Loại tiền');
+                    if (!in_array($currency,[0,1,3,4],true)) throw new PanelError('Loại tiền Shop vé không hợp lệ.');
+                    $options=array_key_exists('options',$entry) && $entry['options']!==null ? $this->validateOptions($entry['options'],[]) : null;
+                    if ($options!==null && count(array_unique(array_column($options,0)))!==count($options)) throw new PanelError('Mã option không được trùng.');
+                    $shop[]=['item'=>$template($entry['item']??null),'quantity'=>self::number($entry['quantity']??null,1,32767,'Số lượng mỗi lượt'),
+                        'currency'=>$currency,'price'=>self::number($entry['price']??null,$cfg['shopEnabled']?1:0,2147483647,'Giá mỗi lượt'),'options'=>$options];
+                }
+            }
             $cfg = ['enabled'=>$cfg['enabled'],'pity'=>$cfg['pity'],'shopEnabled'=>$cfg['shopEnabled'],
                 'ticketCurrency'=>$cfg['ticketCurrency'],'ticketPrice'=>$cfg['ticketPrice'],'vip'=>$vip,'exchange'=>$exchange];
+            if ($shop!==null) $cfg['shop']=$shop;
             $this->transaction(function () use ($input,$wheel,$cfg): array {
-                $row=$this->rows('SELECT revision FROM lucky_round_config WHERE wheel=? FOR UPDATE',[$wheel])[0] ?? null;
+                $row=$this->rows('SELECT config,revision FROM lucky_round_config WHERE wheel=? FOR UPDATE',[$wheel])[0] ?? null;
                 if ($row===null || (int)$row['revision'] !== self::number($input['revision'] ?? null,1,PHP_INT_MAX,'Phiên bản')) throw new PanelError('Cấu hình đã thay đổi. Hãy tải lại trước khi lưu.',409);
-                $this->rows('UPDATE lucky_round_config SET config=?,revision=revision+1 WHERE wheel=?',[self::encode($cfg),$wheel]); return [];
+                $next=$cfg;
+                $previous=json_decode($row['config'],true,512,JSON_THROW_ON_ERROR);
+                if (!array_key_exists('shop',$next) && array_key_exists('shop',$previous)) $next['shop']=$previous['shop'];
+                $this->rows('UPDATE lucky_round_config SET config=?,revision=revision+1 WHERE wheel=?',[self::encode($next),$wheel]); return [];
             });
         }
         $wheels=[]; $ids=[2227,16,17,18,19,20,381,384,382,383,2006,1150,1153,1152,1151,820,821];
         foreach ($load() as $row) {
             $cfg=json_decode($row['config'],true,512,JSON_THROW_ON_ERROR);
             foreach ($cfg['vip'] as $entry) $ids[]=(int)$entry['item'];
+            foreach ($cfg['shop']??[] as $entry) $ids[]=(int)$entry['item'];
             foreach ($cfg['exchange'] as $entry) $ids[]=(int)$entry['item'];
             $wheels[]=['wheel'=>(int)$row['wheel'],'revision'=>(int)$row['revision'],'config'=>$cfg];
         }

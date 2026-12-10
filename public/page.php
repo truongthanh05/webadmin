@@ -71,12 +71,12 @@ $escape = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTE
         <div class="card"><div class="fields">
           <label class="check"><input type="checkbox" name="enabled">Bật vòng quay</label>
           <label>Mốc bảo hiểm<input name="pity" type="number" min="1" max="1000000000" required></label>
-          <label class="check"><input type="checkbox" name="shopEnabled">Mở bán vé</label>
-          <label>Tiền mua vé<select name="ticketCurrency"><option value="0">Vàng</option><option value="1">Ngọc xanh</option><option value="3">Hồng Ngọc</option><option value="4">Coupon</option></select></label>
-          <label>Giá 1 vé<input name="ticketPrice" type="number" min="0" max="10000000000000" required></label>
+          <label class="check"><input type="checkbox" name="shopEnabled">Mở Shop vé của vòng này</label>
+          <input name="ticketCurrency" type="hidden"><input name="ticketPrice" type="hidden">
         </div><p class="muted">1 vé = 1 lượt. Quay vàng chỉ ở vòng thường: 2.000 thỏi × 500 triệu = 1.000 tỷ vàng cho 70 lượt, phần lẻ được giữ chính xác giữa các lần quay.</p></div>
+        <div class="card"><div class="section-head"><h2>Shop vé · vật phẩm bán riêng</h2><button id="lucky-add-shop" type="button">+ Thêm món bán</button></div><p class="muted">Quản lý riêng tại NPC Thượng Đế. Giá cho một lượt mua; nhận số lượng trên dòng. Có thể dùng cùng ID với option khác nhau. Tối đa 50 dòng mỗi vòng.</p><div class="scroll"><table><thead><tr><th>ID vật phẩm</th><th>Số lượng / lượt</th><th>Loại tiền</th><th>Giá / lượt</th><th>Option riêng</th><th></th></tr></thead><tbody id="lucky-shop"></tbody></table></div></div>
         <div class="card"><h2>Phần thưởng cơ bản</h2><div class="scroll"><table><thead><tr><th>Vật phẩm</th><th>Tỷ lệ / lượt</th></tr></thead><tbody id="lucky-base"></tbody></table></div></div>
-        <div class="card"><div class="section-head"><h2>Vật phẩm VIP</h2><button id="lucky-add-vip" type="button">+ Thêm vật phẩm</button></div><p id="lucky-rate" class="notice"></p><div class="scroll"><table><thead><tr><th>ID vật phẩm</th><th>Số lượng</th><th>Tỷ lệ %</th><th>Quà bảo hiểm</th><th>Option riêng</th><th></th></tr></thead><tbody id="lucky-vip"></tbody></table></div><p class="muted">Bật Quà bảo hiểm để cho người chơi chọn món này khi đủ điểm. Option để trống dùng chỉ số mặc định của vật phẩm; có thể nhập các cặp ID:giá trị, ngăn bởi dấu phẩy (ví dụ 50:10,77:5).</p></div>
+        <div class="card"><div class="section-head"><h2>Vật phẩm VIP</h2><button id="lucky-add-vip" type="button">+ Thêm vật phẩm</button></div><p id="lucky-rate" class="notice"></p><div class="scroll"><table><thead><tr><th>ID vật phẩm</th><th>Số lượng</th><th>Tỷ lệ %</th><th>Quà bảo hiểm</th><th>Option riêng</th><th></th></tr></thead><tbody id="lucky-vip"></tbody></table></div><p class="muted">Bật Quà bảo hiểm để cho người chơi chọn món này khi đủ điểm. Chọn Chỉnh option để thêm từng dòng chỉ số. Dùng mặc định để nhận chỉ số gốc của vật phẩm.</p></div>
         <div class="card"><div class="section-head"><h2>Đổi vật phẩm lấy vé</h2><button id="lucky-add-exchange" type="button">+ Thêm quy đổi</button></div><p>Mỗi lần đổi tiêu thụ 1 món trong túi, nhận loại vé và số lượng bên dưới. Người chơi phải xác nhận trước khi đổi.</p><div class="scroll"><table><thead><tr><th>ID vật phẩm đem đổi</th><th>Vé nhận</th><th>Số vé</th><th></th></tr></thead><tbody id="lucky-exchange"></tbody></table></div></div>
         <div class="form-actions"><button class="primary">Lưu cấu hình vòng này</button></div>
       </form>
@@ -189,7 +189,7 @@ $escape = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTE
             <div id="boss-drop-summary" class="muted"></div>
             <div id="boss-drop-editor" hidden>
               <div class="section-head"><p class="muted">Mỗi món tính tỷ lệ riêng. Bảng trống sẽ không rơi vật phẩm.</p><button id="boss-add-drop" type="button">+ Thêm vật phẩm</button></div>
-              <div class="scroll"><table class="boss-drops"><thead><tr><th>Vật phẩm</th><th>Số lượng</th><th>Tỷ lệ (%)</th><th></th></tr></thead><tbody id="boss-drop-rows"></tbody></table></div>
+              <div class="scroll"><table class="boss-drops"><thead><tr><th>Vật phẩm</th><th>Số lượng</th><th>Tỷ lệ (%)</th><th>Option riêng</th><th></th></tr></thead><tbody id="boss-drop-rows"></tbody></table></div>
             </div>
             <section id="boss-combat" class="stack" hidden>
               <div class="section-head"><h3>Chỉ số và kỹ năng</h3></div>

@@ -344,7 +344,7 @@ function editGiftcode(code = null, clone = false) {
   byId('giftcode-item-results').replaceChildren(); message('', false, byId('giftcode-error'));
   byId('giftcode-dialog').showModal();
 }
-function addGiftReward(reward = {id: -1, quantity: 1, options: []}) {
+function addGiftReward(reward = {id: -1, quantity: 1, options: [], inheritOptions: true}) {
   if (byId('giftcode-rewards').children.length >= 30) throw new Error('Tối đa 30 dòng phần thưởng.');
   const container = el('div', undefined, 'ops-reward');
   const label = (text, field, className) => { const node = el('label', text, className); node.append(field); return node; };
@@ -353,7 +353,8 @@ function addGiftReward(reward = {id: -1, quantity: 1, options: []}) {
   kind.value = Number(reward.id) < 0 ? reward.id : 'item';
   const template = el('input'); template.type = 'number'; template.min = '0'; template.max = '32767'; template.value = Number(reward.id) >= 0 ? reward.id : ''; template.dataset.reward = 'template'; template.setAttribute('list','giftcode-item-choices');
   const quantity = el('input'); quantity.type = 'number'; quantity.min = '1'; quantity.max = '2147483647'; quantity.required = true; quantity.value = reward.quantity; quantity.dataset.reward = 'quantity';
-  const options = el('input'); options.placeholder = '50:10,77:20'; options.value = (reward.options || []).map(opt => `${opt.id}:${opt.param}`).join(','); options.dataset.reward = 'options';
+  const pairs=reward.inheritOptions ? null : (reward.options||[]).map(o=>[o.id,o.param]);
+  const options=rewardOptionControl(()=>template.value,pairs,'Vật phẩm giftcode',20);options.dataset.reward='options';
   const templateLabel = label('ID vật phẩm',template), optionLabel = label('Option riêng',options,'ops-options');
   const name = el('div', '', 'ops-reward-name');
   const updateKind = () => { const item = kind.value === 'item'; templateLabel.hidden = !item; optionLabel.hidden = !item; template.required = item; if (!item) name.textContent = giftResources[kind.value]; };
@@ -379,7 +380,7 @@ opSubmit('giftcode-form', async () => {
   const rewards = [...byId('giftcode-rewards').children].map(container => {
     const field = name => container.querySelector(`[data-reward="${name}"]`);
     const item = field('kind').value === 'item';
-    return {id: Number(item ? field('template').value : field('kind').value), quantity: Number(field('quantity').value), options: item ? rewardOptions(field('options').value) : []};
+    return {id: Number(item ? field('template').value : field('kind').value), quantity: Number(field('quantity').value), options: item ? (field('options').rewardOptions??[]).map(([id,param])=>({id,param})) : [], inheritOptions: item && field('options').rewardOptions===null};
   });
   if (!rewards.length) throw new Error('Hãy thêm ít nhất một phần thưởng.');
   const result = await api('operations/giftcodes', {id: Number(previous?.id || 0), revision: Number(previous?.revision || 0), expectedCount: Number(previous?.count || 0), code: form.code.value, count: Number(form.count.value), expires: new Date(form.expires.value).getTime(), state: form.state.value, note: form.note.value, rewards});
@@ -399,7 +400,7 @@ byId('giftcode-item-search').addEventListener('input', () => {
     if (byId('giftcode-item-search').value.trim() !== q) return;
     const items = data.items || [];
     byId('giftcode-item-choices').replaceChildren(...items.map(item => new Option(item.name,item.id)));
-    byId('giftcode-item-results').replaceChildren(...items.slice(0,12).map(item => button(`#${item.id} · ${item.name}`, () => addGiftReward({id: Number(item.id), quantity: 1, options: []}))));
+    byId('giftcode-item-results').replaceChildren(...items.slice(0,12).map(item => button(`#${item.id} · ${item.name}`, () => addGiftReward({id: Number(item.id), quantity: 1, options: [], inheritOptions: true}))));
     if (!items.length) byId('giftcode-item-results').textContent = 'Không có vật phẩm phù hợp.';
   }), 300);
 });

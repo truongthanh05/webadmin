@@ -102,3 +102,5 @@ dialog::backdrop { background: #13282180; }
   .search input { min-width: 125px; }
   .tabs { flex-wrap: wrap; }
 }
+
+.reward-options{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:190px}.reward-options small{flex-basis:100%}.reward-options button{white-space:nowrap}

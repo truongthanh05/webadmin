@@ -33,7 +33,7 @@ register_shutdown_function(static function () use ($path, $method): void {
     http_response_code(504); header('Content-Type: application/json; charset=utf-8');
     echo json_encode(['error' => 'Web chưa nhận được xác nhận đầy đủ. Kiểm tra biên nhận trước khi gửi lượt mới.', 'uncertain' => $method === 'POST'], JSON_UNESCAPED_UNICODE);
 });
-if ($method === 'GET' && in_array($path, ['/panel.css', '/panel.js', '/workbench.css', '/workbench.js', '/operations.css', '/operations.js', '/payments.js'], true)) {
+if ($method === 'GET' && in_array($path, ['/panel.css', '/panel.js', '/workbench.css', '/workbench.js', '/operations.css', '/operations.js', '/payments.js', '/payments.css'], true)) {
     header('Content-Type: ' . (str_ends_with($path, '.css') ? 'text/css' : 'text/javascript') . '; charset=utf-8');
     readfile(__DIR__ . '/public' . $path);
     return;

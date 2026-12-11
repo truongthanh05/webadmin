@@ -11,12 +11,13 @@ $escape = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTE
   <link rel="stylesheet" href="/panel.css">
   <link rel="stylesheet" href="/workbench.css">
   <link rel="stylesheet" href="/operations.css">
+  <link rel="stylesheet" href="/payments.css?v=<?= filemtime(__DIR__ . '/payments.css') ?>">
   <?php if ($loggedIn): ?>
     <meta name="panel-csrf" content="<?= $escape($_SESSION['csrf']) ?>">
     <script src="/panel.js" defer></script>
     <script src="/workbench.js" defer></script>
     <script src="/operations.js" defer></script>
-    <script src="/payments.js" defer></script>
+    <script src="/payments.js?v=<?= filemtime(__DIR__ . '/payments.js') ?>" defer></script>
   <?php endif; ?>
 </head>
 <body>

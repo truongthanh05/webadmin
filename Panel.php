@@ -56,6 +56,10 @@ final class Panel {
         return new self($db, $name, $gamePort);
     }
 
+    public function payments(string $action,array $input,array $query,string $actor): array {
+        return AdminPayments::dispatch($this->db,$action,$input,$query,$actor);
+    }
+
     public function gameRunning(): bool {
         foreach (['127.0.0.1', '[::1]'] as $host) {
             $socket = @stream_socket_client("tcp://{$host}:{$this->gamePort}", $errno, $error, 0.15);

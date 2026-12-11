@@ -5,6 +5,7 @@ require __DIR__ . '/AdminAuth.php';
 require __DIR__ . '/AdminRequest.php';
 require __DIR__ . '/AdminWorkbench.php';
 require __DIR__ . '/Panel.php';
+require __DIR__ . '/AdminPayments.php';
 date_default_timezone_set('Asia/Ho_Chi_Minh');
 
 $port = getenv('NRO_PANEL_PORT') ?: '8790';
@@ -32,7 +33,7 @@ register_shutdown_function(static function () use ($path, $method): void {
     http_response_code(504); header('Content-Type: application/json; charset=utf-8');
     echo json_encode(['error' => 'Web chưa nhận được xác nhận đầy đủ. Kiểm tra biên nhận trước khi gửi lượt mới.', 'uncertain' => $method === 'POST'], JSON_UNESCAPED_UNICODE);
 });
-if ($method === 'GET' && in_array($path, ['/panel.css', '/panel.js', '/workbench.css', '/workbench.js', '/operations.css', '/operations.js'], true)) {
+if ($method === 'GET' && in_array($path, ['/panel.css', '/panel.js', '/workbench.css', '/workbench.js', '/operations.css', '/operations.js', '/payments.js'], true)) {
     header('Content-Type: ' . (str_ends_with($path, '.css') ? 'text/css' : 'text/javascript') . '; charset=utf-8');
     readfile(__DIR__ . '/public' . $path);
     return;
@@ -142,6 +143,11 @@ try {
     $query = mb_substr(trim(is_string($_GET['q'] ?? null) ? $_GET['q'] : ''), 0, 100);
     $mutation = $method === 'POST' && $path !== '/api/record';
     if ($mutation) Panel::auditEvent(['state' => 'request', 'path' => $path]);
+    if (str_starts_with((string)$path, '/api/payments/')) {
+        $action=substr($path,strlen('/api/payments/'));
+        if (($action==='report' && $method!=='GET') || ($action!=='report' && $method!=='POST')) throw new PanelError('Method not allowed',405);
+        jsonResponse($panel->payments($action,$body,$_GET,'Quản trị '.(int)$_SESSION['admin_user']));
+    }
     $result = match ([$method, $path]) {
         ['GET', '/api/operations/receipt'] => $panel->operationReceipt((string) ($_GET['requestId'] ?? '')),
         ['GET', '/api/player/grant'] => $panel->grantReceipt((string) ($_GET['requestId'] ?? ''), Panel::number($_GET['id'] ?? null, 1, 2147483647)),

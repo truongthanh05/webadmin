@@ -41,7 +41,7 @@ trait AdminOperations {
     }
 
     public function operations(string $action, ?array $input = null): array {
-        $allowed = ['control','maintenance','notice','account','mobs','giftcodes','security/review','security/policy','accounts/create'];
+        $allowed = ['control','maintenance','notice','account','mobs','giftcodes','quest-rewards','security/review','security/policy','accounts/create'];
         if (!in_array($action, $allowed, true)) throw new PanelError('Thao tác quản trị không hợp lệ.');
         if ($input !== null) $input['admin'] = 'Quản trị ' . (int) ($_SESSION['admin_user'] ?? 0);
         $result = $this->bridge('admin/' . $action, $input, true);

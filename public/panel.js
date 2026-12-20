@@ -879,6 +879,7 @@ document.querySelectorAll('[data-view]').forEach((tab) => tab.addEventListener('
   if (state.view === 'bosses') await readBosses();
   if (state.view === 'shops') await readShops();
   if (state.view === 'lucky') await readLucky();
+  if (state.view === 'quest-rewards') await readQuestRewards();
   if (['dashboard', 'database', 'history'].includes(state.view)) await readWorkbenchView();
   if (['mobs', 'control', 'security', 'giftcodes'].includes(state.view)) await readOperationsView();
 })));
@@ -890,6 +891,8 @@ byId('refresh').addEventListener('click', () => run(async () => {
   } else if (state.view === 'accounts') {
     await readAccounts();
     if (state.player) await readPlayer(state.player.id);
+  } else if (state.view === 'quest-rewards') {
+    await readQuestRewards(true);
   } else if (state.view === 'catalog') {
     await readCatalog(state.page);
     if (state.item) await readItem(state.item.id);

@@ -14,10 +14,11 @@ $escape = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTE
   <link rel="stylesheet" href="/payments.css?v=<?= filemtime(__DIR__ . '/payments.css') ?>">
   <?php if ($loggedIn): ?>
     <meta name="panel-csrf" content="<?= $escape($_SESSION['csrf']) ?>">
-    <script src="/panel.js" defer></script>
+    <script src="/panel.js?v=<?= filemtime(__DIR__ . '/panel.js') ?>" defer></script>
     <script src="/workbench.js" defer></script>
     <script src="/operations.js" defer></script>
     <script src="/payments.js?v=<?= filemtime(__DIR__ . '/payments.js') ?>" defer></script>
+    <script src="/quests.js?v=<?= filemtime(__DIR__ . '/quests.js') ?>" defer></script>
   <?php endif; ?>
 </head>
 <body>
@@ -54,6 +55,7 @@ $escape = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTE
       <button type="button" class="tab" data-view="bosses" aria-pressed="false">Quản lý boss</button>
       <button type="button" class="tab" data-view="mobs" aria-pressed="false">Quái theo map</button>
       <button type="button" class="tab" data-view="giftcodes" aria-pressed="false">Quản lý giftcode</button>
+      <button type="button" class="tab" data-view="quest-rewards" aria-pressed="false">Quà nhiệm vụ</button>
       <button type="button" class="tab" data-view="shops" aria-pressed="false">Quản lý shop</button>
       <button type="button" class="tab" data-view="payments" aria-pressed="false">Nạp Coin · SePay</button>
       <button type="button" class="tab" data-view="lucky" aria-pressed="false">Vòng quay Thượng Đế</button>
@@ -67,6 +69,7 @@ $escape = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTE
     <p id="notice" class="notice" aria-live="polite" hidden></p>
     <?php require __DIR__ . '/workbench.php'; ?>
     <?php require __DIR__ . '/operations.php'; require __DIR__ . '/payments.php'; ?>
+    <?php require __DIR__ . '/quests.php'; ?>
     <section id="lucky" class="view" hidden>
       <div class="heading"><div><h1>Vòng quay Thượng Đế</h1><p>Hai vòng có cấu hình riêng. Phần thưởng cơ bản cố định 79%; Ngọc Rồng 7 sao tự nhận phần còn lại sau đồ VIP.</p></div></div>
       <div class="card"><label>Vòng quay <select id="lucky-wheel"><option value="0">Thượng Đế thường · vé 821 / icon 7390</option><option value="1">Thượng Đế cao cấp · vé 820 / icon 7389</option></select></label></div>

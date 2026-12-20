@@ -28,14 +28,17 @@
     const[l,p]=input('Mệnh giá nạp (VNĐ, ngăn bằng dấu phẩy)',config.packages.join(','));p.addEventListener('change',()=>config.packages=p.value.split(',').map(Number));general.append(l);
     const area=$('#pay-tiers');area.replaceChildren();
     const descriptions={first:'Chỉ giao dịch thành công đầu tiên, nhận một mốc cao nhất.',normal:'Tổng Coin nạp tích lũy, mỗi mã mốc nhận một lần.',vip:'Ngày 1 dùng thưởng thường. Bỏ một ngày sẽ bắt đầu lại chuỗi.',exchange:'Người chơi dùng Coin trong ví để đổi các gói quà này.'};
-    for(const[kind,title]of Object.entries({first:'01 · Quà nạp đầu',normal:'02 · Mốc nạp tích lũy',vip:'03 · VIP hằng ngày',exchange:'04 · Gói đổi Coin'})){
+    for(const[kind,title]of Object.entries({first:'01 · Quà nạp đầu',normal:'02 · Mốc nạp tích lũy',vip:'03 · VIP hằng ngày',exchange:'04 · Gói đổi Coin',svip:'05 · SVIP · thời hạn & điểm danh'})){
       const section=node('details');section.className='pay-setting-group';section.dataset.key=kind;section.open=opened.has(kind);
-      section.append(node('summary',`${title} · ${config[kind].length} mốc`),node('p',descriptions[kind]));
-      for(const t of config[kind]){
-        const card=node('details');card.className='pay-tier-editor';card.dataset.key=kind+':'+t.id;card.open=opened.has(card.dataset.key);
-        card.append(node('summary',`${t.name} — ${number(kind==='exchange'?t.cost:t.coin)} Coin${kind==='vip'?' · ngày '+t.day:''}`));
+      section.append(node('summary',kind==='svip'?title:`${title} · ${config[kind].length} mốc`),node('p',kind==='svip'?'Mua thêm cộng tiếp hạn. Ngày mua tính là ngày đầu, sang ngày lúc 00:00 giờ Việt Nam. Bỏ ngày không nhận bù. Quà mới áp dụng cho lượt điểm danh tiếp theo; giá và số ngày mới chỉ áp dụng lần mua sau.':descriptions[kind]));
+      for(const t of (kind==='svip'?[config.svip]:config[kind])){
+        const card=node('details');card.className='pay-tier-editor';card.dataset.key=kind==='svip'?'svip:plan':kind+':'+t.id;card.open=opened.has(card.dataset.key);
+        card.append(node('summary',kind==='svip'?`SVIP · ${number(t.cost)} Coin / ${t.days} ngày`:`${t.name} — ${number(kind==='exchange'?t.cost:t.coin)} Coin${kind==='vip'?' · ngày '+t.day:''}`));
         const fields=node('div');fields.className='fields';
-        for(const[key,label,type]of [['id','Mã mốc (giữ ổn định)','text'],['name','Tên người chơi nhìn thấy','text'],[kind==='exchange'?'cost':'coin',kind==='exchange'?'Giá đổi (Coin)':'Coin cần đạt','number'],...(kind==='vip'?[['day','Áp dụng từ ngày VIP','number']]:[])]){const[l,i]=input(label,t[key]??1,type);i.required=true;if(type==='number')i.min=1;i.addEventListener('input',()=>t[key]=type==='number'?Number(i.value):i.value);fields.append(l);}card.append(fields);
+        if(kind==='svip'){const[l,i]=input('Mở bán / gia hạn SVIP','','checkbox');l.className='check';i.checked=t.enabled;i.addEventListener('change',()=>t.enabled=i.checked);fields.append(l);}
+        const specs=kind==='svip'?[['cost','Giá đổi (Coin)','number'],['days','Số ngày cộng mỗi lần mua','number']]:[['id','Mã mốc (giữ ổn định)','text'],['name','Tên người chơi nhìn thấy','text'],[kind==='exchange'?'cost':'coin',kind==='exchange'?'Giá đổi (Coin)':'Coin cần đạt','number'],...(kind==='vip'?[['day','Áp dụng từ ngày VIP','number']]:[])];
+        for(const[key,label,type]of specs){const[l,i]=input(label,t[key]??1,type);i.required=true;if(type==='number')i.min=1;if(kind==='svip'&&key==='days')i.max=3650;i.addEventListener('input',()=>t[key]=type==='number'?Number(i.value):i.value);fields.append(l);}card.append(fields);
+        if(kind==='svip')card.append(node('p','Quà mỗi ngày: có thể thêm đồng thời Hồng Ngọc (-3), thỏi vàng (457) và vật phẩm/cải trang khác. Tắt bán không khóa điểm danh của người đã mua.'));
         const rewards=node('div');rewards.className='pay-reward-editor';
         for(const r of t.rewards){const row=node('div');row.className='pay-reward-row';
           for(const[key,label]of [['id','ID vật phẩm / tài nguyên'],['quantity','Số lượng']]){const[l,i]=input(label,r[key],'number');i.required=true;if(key==='quantity')i.min=1;i.addEventListener('input',()=>r[key]=Number(i.value));row.append(l);}
@@ -44,9 +47,9 @@
           const mode=node('small',r.options===null?'Đang dùng option mặc định':r.options.length?'Đang dùng option riêng':'Không có option');l.append(mode);row.append(l);
           const actions=node('div');actions.className='pay-actions';actions.append(button('Không option',async()=>{r.options=[];i.value='';mode.textContent='Không có option';markDirty();}),button('Dùng mặc định',async()=>{r.options=null;i.value='';mode.textContent='Đang dùng option mặc định';markDirty();}),button('Xóa quà',async()=>{t.rewards.splice(t.rewards.indexOf(r),1);markDirty();settings();}));row.append(actions);rewards.append(row);
         }
-        card.append(rewards);const actions=node('div');actions.className='pay-actions';actions.append(button('+ Thêm quà',async()=>{t.rewards.push({id:457,quantity:1,options:null});markDirty();settings();}),button('Xóa mốc',async()=>{if(!confirm('Xóa mốc này khỏi cấu hình cho đơn mới?'))return;config[kind].splice(config[kind].indexOf(t),1);markDirty();settings();}));card.append(actions);section.append(card);
+        card.append(rewards);const actions=node('div');actions.className='pay-actions';actions.append(button('+ Thêm quà',async()=>{t.rewards.push({id:457,quantity:1,options:null});markDirty();settings();}));if(kind!=='svip')actions.append(button('Xóa mốc',async()=>{if(!confirm('Xóa mốc này khỏi cấu hình cho đơn mới?'))return;config[kind].splice(config[kind].indexOf(t),1);markDirty();settings();}));card.append(actions);section.append(card);
       }
-      section.append(button('+ Thêm mốc',async()=>{const t={id:kind+'-'+crypto.randomUUID().slice(0,8),name:'Mốc mới',coin:20000,cost:10000,day:2,rewards:[]};config[kind].push(t);markDirty();settings();const group=all('#pay-tiers details').find(n=>n.dataset.key===kind);group.open=true;const card=all('#pay-tiers details').find(n=>n.dataset.key===kind+':'+t.id);card.open=true;card.scrollIntoView({block:'nearest',behavior:'smooth'});}));area.append(section);
+      if(kind!=='svip')section.append(button('+ Thêm mốc',async()=>{const t={id:kind+'-'+crypto.randomUUID().slice(0,8),name:'Mốc mới',coin:20000,cost:10000,day:2,rewards:[]};config[kind].push(t);markDirty();settings();const group=all('#pay-tiers details').find(n=>n.dataset.key===kind);group.open=true;const card=all('#pay-tiers details').find(n=>n.dataset.key===kind+':'+t.id);card.open=true;card.scrollIntoView({block:'nearest',behavior:'smooth'});}));area.append(section);
     }
     const help=node('p','ID tài nguyên: -1 Vàng · -2 Ngọc · -3 Hồng ngọc · -4 Coupon. ID từ 0 trở lên là vật phẩm. Option 30:1 = Không thể giao dịch.');help.className='pay-caption';area.append(help);
   }
@@ -94,7 +97,7 @@
   $('#pay-discard').addEventListener('click',()=>{if(dirty&&!confirm('Bỏ các thay đổi chưa lưu và tải cấu hình mới nhất?'))return;dirty=false;$('#pay-dirty').textContent='Chưa có thay đổi.';run(load);});
   $('#pay-settings').addEventListener('input',markDirty);$('#pay-settings').addEventListener('change',markDirty);
   $('#pay-settings').addEventListener('invalid',e=>{let p=e.target.parentElement;while(p&&p!==root){if(p.tagName==='DETAILS')p.open=true;p=p.parentElement;}},true);
-  $('#pay-settings').addEventListener('submit',e=>{e.preventDefault();run(async()=>{const save=$('#pay-save');save.disabled=true;try{await api('settings',{revision,settings:config});dirty=false;$('#pay-dirty').textContent='Đã lưu cấu hình.';feedback('Đã lưu cấu hình. Áp dụng cho đơn tạo sau lần lưu này.');await load();}finally{save.disabled=false;}});});
+  $('#pay-settings').addEventListener('submit',e=>{e.preventDefault();run(async()=>{const save=$('#pay-save');save.disabled=true;try{await api('settings',{revision,settings:config});dirty=false;$('#pay-dirty').textContent='Đã lưu cấu hình.';feedback('Đã lưu. Giá/thời hạn áp dụng cho đơn mới; quà SVIP áp dụng cho lượt điểm danh tiếp theo.');await load();}finally{save.disabled=false;}});});
   $('#pay-match').addEventListener('submit',e=>{e.preventDefault();const v=Object.fromEntries(new FormData(e.target));if(!confirm(`Ghép giao dịch ${v.transaction} vào đơn ${v.order}? Chỉ tiếp tục khi đã xác minh đúng người chuyển.`))return;run(async()=>{const r=await api('match',v);feedback(r.message);await load();});});
   all('[data-pay-action]').forEach(b=>b.addEventListener('click',()=>run(async()=>{b.disabled=true;try{const r=await api(b.dataset.payAction,{});feedback(r.message);await load();}finally{b.disabled=false;}})));
   window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});

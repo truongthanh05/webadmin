@@ -20,6 +20,9 @@
   <div class="heading"><div><div class="eyebrow">GIÁM SÁT LẠM DỤNG</div><h1>Vi phạm &amp; IP</h1><p>Mặc định: tổng 5 tài khoản khác nhau, tối đa 3 tài khoản đăng ký trong 7 ngày; 5 online. Vi phạm sẽ đưa IP vào blacklist. Có đăng ký vi phạm sẽ khóa thêm các tài khoản đăng ký từ IP.</p></div></div>
   <div class="ops-metrics" id="security-metrics"></div>
   <p class="notice" id="security-coverage"></p>
+  <div class="card"><h2>Tra IP theo tài khoản</h2>
+    <form class="search" id="ip-lookup"><input name="account" placeholder="Tên tài khoản chính xác" aria-label="Tra IP của tài khoản" maxlength="100"><button class="primary">Tra IP</button><button type="button" id="ip-all">Tất cả IP</button></form>
+  </div>
   <div class="card"><h2>Whitelist, blacklist &amp; giới hạn riêng</h2><p class="muted">Blacklist thủ công chỉ chặn IP, không khóa tài khoản. Vi phạm đăng ký hoặc trộn sẽ khóa thêm các tài khoản đăng ký từ IP. Tài khoản còn mở có thể chơi từ IP đủ điều kiện khác. Giảm giới hạn áp dụng cho lần đăng nhập/đăng ký kế tiếp.</p>
   <form id="ip-policy-form" class="stack"><label>IP cần xử lý<input name="ip" maxlength="45" required placeholder="IPv4 hoặc IPv6"></label><div class="fields" data-ip-policy-fields>
 <label>Quy tắc IP<select name="mode"><option value="default">Bình thường · dùng giới hạn mặc định</option><option value="custom">Giới hạn riêng</option><option value="white">Whitelist · IP tin cậy, bỏ giới hạn IP</option><option value="black">Blacklist · chặn đăng nhập và đăng ký</option></select></label>
@@ -34,7 +37,10 @@
   <div class="scroll"><table><thead><tr><th>IP / quy tắc</th><th>Giới hạn đang hiệu lực</th><th>Hạn / nguồn</th><th></th></tr></thead><tbody id="security-policies"></tbody></table></div></div>
   <div class="card"><form id="security-search" class="search"><input name="q" placeholder="Tìm IP hoặc tên tài khoản" maxlength="100" aria-label="Tìm vi phạm"><select name="state" aria-label="Trạng thái xử lý"><option value="new">Admin chưa xử lý</option><option value="resolved">Đã xử lý</option></select><button>Lọc / làm mới</button></form></div>
   <div class="card"><h2>Hồ sơ tự động chặn</h2><p class="muted">Đánh dấu đã xử lý lưu lịch sử; cấp ngoại lệ là thao tác riêng. Một IP chung có thể thuộc nhiều người, hãy kiểm tra trước khi khóa tài khoản.</p><div class="scroll"><table><thead><tr><th>IP / tài khoản</th><th>Lý do / mức độ</th><th>Lần gần nhất</th><th>Nhãn xử lý</th><th></th></tr></thead><tbody id="security-cases"></tbody></table></div></div>
-  <div class="card"><h2>Tài khoản theo IP · 7 ngày gần nhất</h2><div class="scroll"><table><thead><tr><th>IP</th><th>Tài khoản khác nhau</th><th>Đăng ký</th><th>Chưa xử lý</th><th></th></tr></thead><tbody id="security-ips"></tbody></table></div></div>
+  <div class="card" id="ip-history"><h2>Tài khoản theo IP · Toàn bộ lịch sử</h2>
+  <p class="muted">Màu vàng đánh dấu hoạt động trong 7 ngày. Tra đúng tên đăng nhập để xem mọi IP đã đăng nhập hoặc đăng ký, kể cả IP dùng chung.</p>
+  <strong id="ip-filter-summary"></strong>
+  <div class="records-pager" id="ip-pages"></div><div class="scroll"><table><thead><tr><th>IP</th><th>Tài khoản · tổng / 7 ngày</th><th>Đăng ký</th><th>Chưa xử lý</th><th></th></tr></thead><tbody id="security-ips"></tbody></table></div></div>
   <div class="card" id="security-ip-detail" hidden><h2 id="security-ip-title"></h2><div class="scroll"><table><thead><tr><th>Tài khoản</th><th>Sự kiện</th><th>Lần đầu / gần nhất</th><th>Nguồn</th><th>Xử lý tài khoản</th></tr></thead><tbody id="security-activity"></tbody></table></div></div>
 </section>
 

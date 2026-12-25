@@ -185,7 +185,7 @@ opSubmit('mob-form', async () => {
 
 function securityUrl(ip = '') {
   const form = byId('security-search').elements;
-  return 'operations/security?' + new URLSearchParams({state: form.state.value, q: form.q.value, ip});
+  return 'operations/security?' + new URLSearchParams({state: form.state.value, q: form.q.value, account:byId('ip-lookup').elements.account.value, ipPage:operationState.ipPage||1, ip});
 }
 const policyNames = {default:'Bình thường',custom:'Giới hạn riêng',white:'Whitelist · tin cậy',black:'Blacklist · đã chặn'};
 const policyLimit = value => Number(value) === 0 ? 'Không giới hạn' : opCount(value);
@@ -230,11 +230,24 @@ async function toggleIpAccount(entry,ip) {
   if(!result.commandState||result.commandState==='completed')try{await readSecurity(ip);}catch{message('Đã lưu tài khoản. Bấm Lọc / làm mới để cập nhật danh sách.');}
 }
 async function readSecurity(ip = operationState.securityIp || '') {
-  const data=await api(securityUrl(ip));operationState.securityIp=ip;operationState.ipPolicies=data.policies||[];
+  const seq=operationState.ipSequence=(operationState.ipSequence||0)+1;
+  const data=await api(securityUrl(ip));
+  if(seq!==operationState.ipSequence)return;
+  const recent=(tr,at)=>{
+    if(Number(at)>=data.since)tr.classList.add('ip-recent');
+    return tr;
+  };
+  byId('ip-filter-summary').textContent=byId('ip-lookup').elements.account.value.trim()?'Đang xem IP của '+byId('ip-lookup').elements.account.value.trim():'';
+  byId('ip-pages').replaceChildren(
+    ...(data.ipPage>1?[button('← Trước',()=>showIpPage(data.ipPage-1))]:[]),
+    el('span',opCount(data.ipTotal)+' IP · Trang '+data.ipPage),
+    ...(data.ipPage*50<data.ipTotal?[button('Tiếp →',()=>showIpPage(data.ipPage+1))]:[])
+  );
+  operationState.securityIp=ip;operationState.ipPolicies=data.policies||[];
   byId('security-coverage').textContent=data.coverage;
   const totals=Object.fromEntries(data.summary.map(entry=>[entry.state,Number(entry.count)]));
   byId('security-metrics').replaceChildren(...[
-    ['Admin chưa xử lý',totals.new||0],['Đã xử lý',totals.resolved||0],['IP có hoạt động',data.ips.length],
+    ['Admin chưa xử lý',totals.new||0],['Đã xử lý',totals.resolved||0],['IP trong kết quả',data.ipTotal],
   ].map(([label,value])=>{const card=el('div',label,'ops-metric');card.append(el('strong',opCount(value)));return card;}));
   byId('security-cases').replaceChildren(...(data.cases.length?data.cases.map(entry=>{
     const info=detail(entry.ip,`${entry.username||'Chưa tạo tài khoản'}${entry.account_id?' · #'+entry.account_id:''}`);
@@ -248,16 +261,20 @@ async function readSecurity(ip = operationState.securityIp || '') {
     return row(info,reason,opDate(entry.last_seen),status,button('Xem / xử lý',()=>reviewCase(entry)));
   }):[emptyRow(5,'Không có hồ sơ trong bộ lọc này.')]));
   byId('security-ips').replaceChildren(...(data.ips.length?data.ips.map(entry=>{
-    const actions=el('div',undefined,'status-tools');actions.append(button('Xem tài khoản',()=>readSecurity(entry.ip)),button('Chỉnh IP',()=>editIpPolicy(entry.ip,entry.limits)));
-    return row(detail(entry.ip,`${policyNames[entry.limits?.mode||'default']} · ${policySummary(entry.limits)}`),opBadge(entry.accounts,entry.limits?.mode==='black'?'danger':''),entry.registrations,entry.open_cases,actions);
+    const actions=el('div',undefined,'status-tools');actions.append(button('Xem tài khoản',async()=>{await readSecurity(entry.ip);byId('security-ip-detail').scrollIntoView({block:'start'});}),button('Chỉnh IP',()=>editIpPolicy(entry.ip,entry.limits,entry.note||'')));
+    const info=detail(entry.ip,`${policyNames[entry.limits?.mode||'default']} · ${policySummary(entry.limits)}`);
+    if(entry.matched_login) info.append(el('small','Tài khoản đăng nhập: '+opDate(entry.matched_login)));
+    if(entry.matched_register) info.append(el('small','Tài khoản đăng ký: '+opDate(entry.matched_register)));
+    info.append(el('small','Hoạt động IP gần nhất: '+opDate(entry.last_seen)));
+    return recent(row(info,opBadge(entry.accounts+' / '+entry.recent_accounts,entry.limits?.mode==='black'?'danger':''),entry.registrations,entry.open_cases,actions),entry.matched_login||entry.matched_register?Math.max(entry.matched_login,entry.matched_register):entry.last_seen);
   }):[emptyRow(5,'Chưa có lịch sử IP.')]));
   paintIpPolicies();byId('security-ip-detail').hidden=!ip;
   if(ip){
-    byId('security-ip-title').textContent=`Hoạt động của ${ip} · 7 ngày · ${policyNames[data.policy?.mode||'default']}`;
-    byId('security-activity').replaceChildren(...(data.activity.length?data.activity.map(entry=>row(
+    byId('security-ip-title').textContent=`Hoạt động của ${ip} · Toàn bộ lịch sử · ${policyNames[data.policy?.mode||'default']}`;
+    byId('security-activity').replaceChildren(...(data.activity.length?data.activity.map(entry=>recent(row(
       detail(entry.username||`#${entry.account_id}`,`#${entry.account_id}${Number(entry.ban)?' · Đang khóa':''}`),entry.kind==='register'?'Đăng ký':entry.kind==='login_block'?'Đăng nhập bị chặn':'Đăng nhập',detail(opDate(entry.first_seen),opDate(entry.last_seen)),
       entry.source==='snapshot'?'Snapshot IP gần nhất (một phần)':entry.source,
-      entry.username&&entry.active!==null?button(Number(entry.ban)?'Mở khóa tài khoản':'Khóa tài khoản',()=>toggleIpAccount(entry,ip)):'Tài khoản không còn tồn tại')):[emptyRow(5,'Không có hoạt động trong cửa sổ 7 ngày.')]));
+      entry.username&&entry.active!==null?button(Number(entry.ban)?'Mở khóa tài khoản':'Khóa tài khoản',()=>toggleIpAccount(entry,ip)):'Tài khoản không còn tồn tại'),entry.last_seen)):[emptyRow(5,'Không có lịch sử IP.')]));
   }
 }
 function updateReviewAction() {
@@ -285,7 +302,16 @@ for(const form of [byId('ip-policy-form'),byId('security-review-form')]) {
 }
 byId('ip-policy-filter').addEventListener('change',paintIpPolicies);
 byId('security-review-form').elements.action.addEventListener('change',updateReviewAction);
-opSubmit('security-search',()=>readSecurity());
+async function showIpPage(page) {
+  operationState.ipPage=page;
+  await readSecurity('');
+  byId('ip-history').scrollIntoView({block:'start'});
+}
+opSubmit('ip-lookup',()=>{byId('security-search').elements.q.value='';return showIpPage(1);});
+byId('ip-all').addEventListener('click',()=>run(()=>{
+  byId('ip-lookup').reset();byId('security-search').elements.q.value='';return showIpPage(1);
+}));
+opSubmit('security-search',()=>{byId('ip-lookup').reset();operationState.ipPage=1;return readSecurity('');});
 byId('security-search').elements.state.addEventListener('change',()=>run(()=>readSecurity()));
 opSubmit('ip-policy-form',async()=>{
   const form=byId('ip-policy-form'),body={...ipPolicyBody(form),ip:form.elements.ip.value.trim(),note:form.elements.note.value};

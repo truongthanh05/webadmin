@@ -33,7 +33,7 @@ register_shutdown_function(static function () use ($path, $method): void {
     http_response_code(504); header('Content-Type: application/json; charset=utf-8');
     echo json_encode(['error' => 'Web chưa nhận được xác nhận đầy đủ. Kiểm tra biên nhận trước khi gửi lượt mới.', 'uncertain' => $method === 'POST'], JSON_UNESCAPED_UNICODE);
 });
-if ($method === 'GET' && in_array($path, ['/panel.css', '/panel.js', '/workbench.css', '/workbench.js', '/operations.css', '/operations.js', '/payments.js', '/payments.css', '/quests.js'], true)) {
+if ($method === 'GET' && in_array($path, ['/panel.css', '/panel.js', '/workbench.css', '/workbench.js', '/operations.css', '/operations.js', '/payments.js', '/payments.css', '/quests.js', '/records.js', '/records.css'], true)) {
     header('Content-Type: ' . (str_ends_with($path, '.css') ? 'text/css' : 'text/javascript') . '; charset=utf-8');
     readfile(__DIR__ . '/public' . $path);
     return;
@@ -160,6 +160,9 @@ try {
         ['POST', '/api/operations/giftcodes'] => $panel->operations('giftcodes', $body),
         ['GET', '/api/operations/quest-rewards'] => $panel->operations('quest-rewards'),
         ['POST', '/api/operations/quest-rewards'] => $panel->operations('quest-rewards', $body),
+        ['GET', '/api/wallets'] => $panel->wallets($_GET),
+        ['POST', '/api/wallets/adjust'] => $panel->adjustWallet($body,(int)$_SESSION['admin_user']),
+        ['GET', '/api/trades'] => $panel->trades($_GET),
         ['GET', '/api/operations/security'] => $panel->security($_GET),
         ['POST', '/api/operations/security/review'] => $panel->operations('security/review', $body),
         ['POST', '/api/operations/security/policy'] => $panel->operations('security/policy', $body),

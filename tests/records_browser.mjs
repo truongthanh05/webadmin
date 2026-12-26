@@ -9,10 +9,23 @@ const html=execFileSync('php',['-r',`require 'AdminWorkbench.php';require 'Panel
 const dir=mkdtempSync(join(tmpdir(),'nro-records-'));
 const test=String.raw`<script>
 window.confirm=()=>true;
-let saved;
+let saved, dragonSave, luckySave;
+const wheel={wheel:0,revision:1,config:{enabled:true,pity:10,shopEnabled:false,ticketCurrency:3,ticketPrice:100,shop:[],vip:[],exchange:[{item:381,ticket:820,quantity:2}]}};
+const dragon={revision:1,config:{enabled:true,prices:Array(18).fill(50000),resetPrice:100,cells:Array.from({length:18},()=>({item:381,weight:1,quantity:3,options:null}))}};
+const items=[{id:381,name:'Test'}];
 window.fetch=async(path,options)=>{
   const api=path.split('?')[0].slice(5);
   let result={};
+  if(api==='options')result={options:[{id:50,name:'SD'}],effects:{}};
+  if(api==='item')result={template:{name:'Test',options:[]}};
+  if(api==='dragon-wheel'){
+    if(options?.body)dragonSave=JSON.parse(options.body);
+    result={...(dragonSave||dragon),items};
+  }
+  if(api==='lucky-round'){
+    if(options?.body)luckySave=JSON.parse(options.body);
+    result={wheels:[luckySave||wheel],items};
+  }
   if(api==='wallets')result={items:[{id:1,username:'alice',balance:0,total_vnd:0,name:'Lua'}]};
   if(api==='wallets/adjust'){saved=JSON.parse(options.body);result={receipt:12};}
   if(api==='trades')result={items:[{id:7,player_1:'Lua',player_2:'Gio',item_player_1:'Gold: 5000, Đá (x1),',item_player_2:'Gold: 0'}]};
@@ -39,7 +52,27 @@ addEventListener('DOMContentLoaded',async()=>{
     await click('#ip-lookup button');
     await click('#security-ips button');
     if($('#security-ip-detail').hidden||$('#security-activity .ip-recent')?.textContent.indexOf('bob')<0||document.querySelectorAll('#security-activity .ip-recent').length!==1)throw Error('activity');
-    $('#test-out').textContent='PASS wallet, trade and IP views';
+    const edit=async(selector,value)=>{
+      await click(selector+' button');
+      await click('#new-option');
+      $('#option-rows select').value='50';
+      $('#option-rows input').value=value;
+      await click('#save-options');
+    };
+    await click('[data-view=dragon]');
+    if(document.querySelectorAll('#dragon-map button').length!==18)throw Error('map');
+    await edit('#dragon-cells tr:first-child .reward-options',12);
+    $('#dragon-prices input').value=123;
+    await click('#dragon-form button[type=submit]');
+    if(dragonSave.config.cells[0].options[0][1]!==12||dragonSave.config.cells[1].options!==null||dragonSave.config.prices[0]!==123)throw Error('dragon');
+    await click('[data-view=lucky]');
+    await edit('#lucky-base tr:last-child .reward-options',13);
+    await edit('#lucky-exchange [data-field=requiredOptions]',14);
+    await edit('#lucky-exchange [data-field=options]',15);
+    await click('#lucky-form button.primary');
+    const config=luckySave.config,exchange=config.exchange[0];
+    if(config.baseOptions[0].item!==20||config.baseOptions[0].options[0][1]!==13||exchange.requiredOptions[0][1]!==14||exchange.options[0][1]!==15)throw Error('lucky');
+    $('#test-out').textContent='PASS wallet, trade, IP, dragon and lucky wheel views';
   }catch(e){$('#test-out').textContent='FAIL '+e.stack+' '+$('#notice').textContent+' '+$('#wallet-edit [data-error]').textContent;}
 });
 </script>`;

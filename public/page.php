@@ -16,6 +16,7 @@ $escape = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTE
   <?php if ($loggedIn): ?>
     <meta name="panel-csrf" content="<?= $escape($_SESSION['csrf']) ?>">
     <script src="/panel.js?v=<?= filemtime(__DIR__ . '/panel.js') ?>" defer></script>
+    <script src="/dragon.js?v=<?= filemtime(__DIR__ . '/dragon.js') ?>" defer></script>
     <script src="/workbench.js?v=<?= filemtime(__DIR__ . '/workbench.js') ?>" defer></script>
     <script src="/operations.js?v=<?= filemtime(__DIR__ . '/operations.js') ?>" defer></script>
     <script src="/records.js?v=<?= filemtime(__DIR__ . '/records.js') ?>" defer></script>
@@ -63,6 +64,7 @@ $escape = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTE
       <button type="button" class="tab" data-view="wallets" aria-pressed="false">Quản lý Coin</button>
       <button type="button" class="tab" data-view="trades" aria-pressed="false">Giao dịch trong game</button>
       <button type="button" class="tab" data-view="lucky" aria-pressed="false">Vòng quay Thượng Đế</button>
+      <button type="button" class="tab" data-view="dragon" aria-pressed="false">Vòng quay Hắc Long</button>
       <div class="nav-label">CÔNG CỤ NÂNG CAO</div>
       <button type="button" class="tab" data-view="control" aria-pressed="false">Thông báo &amp; bảo trì</button>
       <button type="button" class="tab" data-view="security" aria-pressed="false">Vi phạm &amp; IP</button>
@@ -74,8 +76,34 @@ $escape = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTE
     <?php require __DIR__ . '/workbench.php'; ?>
     <?php require __DIR__ . '/operations.php'; require __DIR__ . '/payments.php'; require __DIR__ . '/records.php'; ?>
     <?php require __DIR__ . '/quests.php'; ?>
+    <section id="dragon" class="view" hidden>
+      <div class="heading"><div><h1>Vòng quay Hắc Long</h1><p>Quà vào hành trang. Mỗi ô chỉ trúng một lần trong một vòng.</p></div></div>
+      <form id="dragon-form" class="stack" hidden>
+        <div class="card section-head">
+          <label class="check"><input type="checkbox" name="enabled"> Bật vòng quay</label>
+          <label>Phí mở vòng mới (HN)<input type="number" name="resetPrice" min="0" max="2147483647" required></label>
+          <strong id="dragon-total"></strong>
+        </div>
+        <div class="card">
+          <h2>Quà theo vị trí trên vòng quay</h2>
+          <p>Chọn ô để đến dòng chỉnh sửa. Các ô mở theo nhóm, lần lượt ở lượt 1–14, 15–16 và 17–18.</p>
+          <div id="dragon-map" aria-label="Vị trí phần thưởng"></div>
+          <p class="muted">Tỷ lệ trong bảng tính lúc bắt đầu mỗi nhóm. Khi một ô đã trúng, tỷ lệ các ô còn lại được tính lại theo trọng số. Trọng số bằng nhau cho cơ hội như nhau. Mặc định của Gohan và Cánh đã gồm chỉ số đặc biệt. Khi đặt option riêng, danh sách mới thay toàn bộ mặc định.</p>
+          <div class="scroll"><table><thead><tr><th>Ô / Lượt</th><th>ID vật phẩm</th><th>Số lượng</th><th>Trọng số</th><th>Tỷ lệ đầu nhóm</th><th>Option riêng</th></tr></thead><tbody id="dragon-cells"></tbody></table></div>
+        </div>
+        <div class="card">
+          <h2>Giá từng lượt quay (Hồng Ngọc)</h2>
+          <p class="muted">Giá tính theo số lần đã quay, độc lập với vị trí ô trúng.</p>
+          <div id="dragon-prices"></div>
+        </div>
+        <div class="card section-head">
+          <p>Lưu sẽ áp dụng cho các lượt tiếp theo, kể cả vòng đang chơi. Ô đã nhận vẫn được đánh dấu.</p>
+          <button class="primary" type="submit">Lưu cấu hình Hắc Long</button>
+        </div>
+      </form>
+    </section>
     <section id="lucky" class="view" hidden>
-      <div class="heading"><div><h1>Vòng quay Thượng Đế</h1><p>Hai vòng có cấu hình riêng. Phần thưởng cơ bản cố định 79%; Ngọc Rồng 7 sao tự nhận phần còn lại sau đồ VIP.</p></div></div>
+      <div class="heading"><div><h1>Vòng quay Thượng Đế</h1><p>Hai vòng có cấu hình riêng. Nhóm cơ bản chiếm 79%. Ngọc Rồng 7 sao có sẵn 0,978% và nhận thêm phần chưa dùng trong 21% dành cho VIP.</p></div></div>
       <div class="card"><label>Vòng quay <select id="lucky-wheel"><option value="0">Thượng Đế thường · vé 821 / icon 7390</option><option value="1">Thượng Đế cao cấp · vé 820 / icon 7389</option></select></label></div>
       <form id="lucky-form" class="stack">
         <div class="card"><div class="fields">
@@ -85,9 +113,9 @@ $escape = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTE
           <input name="ticketCurrency" type="hidden"><input name="ticketPrice" type="hidden">
         </div><p class="muted">1 vé = 1 lượt. Quay vàng chỉ ở vòng thường: 2.000 thỏi × 500 triệu = 1.000 tỷ vàng cho 70 lượt, phần lẻ được giữ chính xác giữa các lần quay.</p></div>
         <div class="card"><div class="section-head"><h2>Shop vé · vật phẩm bán riêng</h2><button id="lucky-add-shop" type="button">+ Thêm món bán</button></div><p class="muted">Quản lý riêng tại NPC Thượng Đế. Giá cho một lượt mua; nhận số lượng trên dòng. Có thể dùng cùng ID với option khác nhau. Tối đa 50 dòng mỗi vòng.</p><div class="scroll"><table><thead><tr><th>ID vật phẩm</th><th>Số lượng / lượt</th><th>Loại tiền</th><th>Giá / lượt</th><th>Option riêng</th><th></th></tr></thead><tbody id="lucky-shop"></tbody></table></div></div>
-        <div class="card"><h2>Phần thưởng cơ bản</h2><div class="scroll"><table><thead><tr><th>Vật phẩm</th><th>Tỷ lệ / lượt</th></tr></thead><tbody id="lucky-base"></tbody></table></div></div>
+        <div class="card"><h2>Phần thưởng cơ bản</h2><div class="scroll"><table><thead><tr><th>Vật phẩm</th><th>Tỷ lệ / lượt</th><th>Option riêng</th></tr></thead><tbody id="lucky-base"></tbody></table></div></div>
         <div class="card"><div class="section-head"><h2>Vật phẩm VIP</h2><button id="lucky-add-vip" type="button">+ Thêm vật phẩm</button></div><p id="lucky-rate" class="notice"></p><div class="scroll"><table><thead><tr><th>ID vật phẩm</th><th>Số lượng</th><th>Tỷ lệ %</th><th>Quà bảo hiểm</th><th>Option riêng</th><th></th></tr></thead><tbody id="lucky-vip"></tbody></table></div><p class="muted">Bật Quà bảo hiểm để cho người chơi chọn món này khi đủ điểm. Chọn Chỉnh option để thêm từng dòng chỉ số. Dùng mặc định để nhận chỉ số gốc của vật phẩm.</p></div>
-        <div class="card"><div class="section-head"><h2>Đổi vật phẩm lấy vé</h2><button id="lucky-add-exchange" type="button">+ Thêm quy đổi</button></div><p>Mỗi lần đổi tiêu thụ 1 món trong túi, nhận loại vé và số lượng bên dưới. Người chơi phải xác nhận trước khi đổi.</p><div class="scroll"><table><thead><tr><th>ID vật phẩm đem đổi</th><th>Vé nhận</th><th>Số vé</th><th></th></tr></thead><tbody id="lucky-exchange"></tbody></table></div></div>
+        <div class="card"><div class="section-head"><h2>Đổi vật phẩm lấy vé</h2><button id="lucky-add-exchange" type="button">+ Thêm quy đổi</button></div><p>Mỗi lần đổi tiêu thụ 1 món trong túi, nhận loại vé và số lượng bên dưới. Mặc định chỉ xét ID. Nếu đặt điều kiện, món đem đổi phải có đủ các option đúng giá trị, có thể có thêm dòng khác. Option vé nhận được đặt riêng. Kiểm tra cả hai vòng vì NPC dùng chung danh sách đổi vé.</p><div class="scroll"><table><thead><tr><th>ID vật phẩm đem đổi</th><th>Điều kiện option</th><th>Vé nhận</th><th>Số vé</th><th>Option vé nhận</th><th></th></tr></thead><tbody id="lucky-exchange"></tbody></table></div></div>
         <div class="form-actions"><button class="primary">Lưu cấu hình vòng này</button></div>
       </form>
     </section>

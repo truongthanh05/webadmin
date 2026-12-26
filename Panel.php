@@ -481,6 +481,53 @@ final class Panel {
         return (($id >= 293 && $id <= 299) || $id === 596 || $id === 597) ? 30 : 1;
     }
 
+    private function wheelOptions(mixed $pairs): ?array {
+        if ($pairs === null) return null;
+        $options = $this->validateOptions($pairs, []);
+        if (count(array_unique(array_column($options, 0))) !== count($options)) {
+            throw new PanelError('Mỗi mã option chỉ được xuất hiện một lần.');
+        }
+        return $options;
+    }
+
+    public function dragonWheel(?array $input = null): array {
+        if (!$this->rows("SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='dragon_wheel_config'")) {
+            throw new PanelError('Hãy cập nhật server và chạy run.bat để tạo cấu hình Hắc Long.');
+        }
+        if ($input !== null) {
+            $cfg = $input['config'] ?? null;
+            if (!is_bool($cfg['enabled'] ?? null)) throw new PanelError('Thiếu trạng thái vòng quay.');
+            foreach (['cells','prices'] as $key) {
+                if (!is_array($cfg[$key] ?? null) || !array_is_list($cfg[$key]) || count($cfg[$key]) !== 18)
+                    throw new PanelError('Cần đủ 18 ô quà và giá của 18 lượt.');
+            }
+            $next = ['enabled'=>$cfg['enabled'], 'resetPrice'=>self::number($cfg['resetPrice']??null,0,2147483647,'Phí mở vòng mới')];
+            foreach ($cfg['prices'] as $i=>$price) {
+                $next['prices'][] = self::number($price,1,2147483647,'Giá lượt '.($i+1));
+            }
+            foreach ($cfg['cells'] as $i=>$cell) {
+                $id = self::number($cell['item']??null,0,32767,'ID vật phẩm');
+                if (!$this->template($id)) throw new PanelError("Vật phẩm #$id không tồn tại.");
+                $next['cells'][] = ['item'=>$id, 'quantity'=>self::number($cell['quantity']??null,1,99999,'Số lượng'),
+                    'weight'=>self::number($cell['weight']??null,1,1000000,'Trọng số'),
+                    'options'=>$this->wheelOptions($cell['options']??null)];
+            }
+            $revision = self::number($input['revision']??null,1,PHP_INT_MAX,'Phiên bản');
+            $this->transaction(function() use ($next,$revision): array {
+                $q=$this->db->prepare('UPDATE dragon_wheel_config SET config=?,revision=revision+1 WHERE id=1 AND revision=?');
+                $q->execute([self::encode($next),$revision]);
+                if ($q->rowCount()!==1) throw new PanelError('Hắc Long đã thay đổi. Hãy làm mới trước khi lưu.',409);
+                return [];
+            });
+        }
+        $row=$this->rows('SELECT revision,config FROM dragon_wheel_config WHERE id=1')[0]??null;
+        if (!$row) throw new PanelError('Chưa tạo cấu hình Hắc Long. Hãy chạy run.bat trên server.');
+        $config=json_decode($row['config'],true,512,JSON_THROW_ON_ERROR);
+        $ids=array_unique(array_column($config['cells'],'item'));
+        $items=$this->rows('SELECT id,name FROM item_template WHERE id IN ('.implode(',',array_fill(0,count($ids),'?')).')',array_values($ids));
+        return ['revision'=>(int)$row['revision'],'config'=>$config,'items'=>$items];
+    }
+
     /** Independent wheel configs, guarded by a DB row lock and optimistic revision. */
     public function luckyRounds(?array $input = null): array {
         $load = fn() => $this->rows('SELECT wheel,config,revision FROM lucky_round_config ORDER BY wheel');
@@ -515,11 +562,20 @@ final class Panel {
                     'rate'=>$rate, 'pity'=>($entry['pity'] ?? false) === true, 'options'=>$options, 'customOptions'=>($entry['customOptions'] ?? false) === true];
             }
             if ($rates > 210000) throw new PanelError('Tổng tỷ lệ VIP vượt 21%. Không thể giảm Ngọc Rồng 7 sao xuống dưới 0%.');
+            $base = [];
+            foreach (self::jsonList($cfg['baseOptions'] ?? []) as $entry) {
+                $id = $template($entry['item'] ?? null);
+                if (!in_array($id,[2227,16,17,18,19,20,381,384,382,383,2006,1150,1153,1152,1151],true)
+                        || isset($base[$id]) || !isset($entry['options'])) throw new PanelError('Quà cơ bản không hợp lệ hoặc bị trùng.');
+                $base[$id]=['item'=>$id,'options'=>$this->wheelOptions($entry['options'])];
+            }
             $exchange = [];
             foreach (self::jsonList($cfg['exchange'] ?? []) as $entry) {
                 $id=$template($entry['item'] ?? null); $ticket=self::number($entry['ticket'] ?? null,820,821,'Vé nhận');
                 if (in_array($id,[820,821],true)) throw new PanelError('Không dùng vé quay làm vật phẩm đổi vé.');
-                $exchange[]=['item'=>$id,'ticket'=>$ticket,'quantity'=>self::number($entry['quantity'] ?? null,1,99999,'Số vé nhận')];
+                $exchange[]=['item'=>$id,'ticket'=>$ticket,'quantity'=>self::number($entry['quantity'] ?? null,1,99999,'Số vé nhận'),
+                    'requiredOptions'=>$this->wheelOptions($entry['requiredOptions']??null),
+                    'options'=>$this->wheelOptions($entry['options']??null)];
             }
             $shop = null;
             if (array_key_exists('shop',$cfg)) {
@@ -535,14 +591,17 @@ final class Panel {
                         'currency'=>$currency,'price'=>self::number($entry['price']??null,$cfg['shopEnabled']?1:0,2147483647,'Giá mỗi lượt'),'options'=>$options];
                 }
             }
+            $hasBase = array_key_exists('baseOptions',$cfg);
             $cfg = ['enabled'=>$cfg['enabled'],'pity'=>$cfg['pity'],'shopEnabled'=>$cfg['shopEnabled'],
                 'ticketCurrency'=>$cfg['ticketCurrency'],'ticketPrice'=>$cfg['ticketPrice'],'vip'=>$vip,'exchange'=>$exchange];
+            if ($hasBase) $cfg['baseOptions']=array_values($base);
             if ($shop!==null) $cfg['shop']=$shop;
             $this->transaction(function () use ($input,$wheel,$cfg): array {
                 $row=$this->rows('SELECT config,revision FROM lucky_round_config WHERE wheel=? FOR UPDATE',[$wheel])[0] ?? null;
                 if ($row===null || (int)$row['revision'] !== self::number($input['revision'] ?? null,1,PHP_INT_MAX,'Phiên bản')) throw new PanelError('Cấu hình đã thay đổi. Hãy tải lại trước khi lưu.',409);
                 $next=$cfg;
                 $previous=json_decode($row['config'],true,512,JSON_THROW_ON_ERROR);
+                if (!isset($next['baseOptions']) && isset($previous['baseOptions'])) $next['baseOptions']=$previous['baseOptions'];
                 if (!array_key_exists('shop',$next) && array_key_exists('shop',$previous)) $next['shop']=$previous['shop'];
                 $this->rows('UPDATE lucky_round_config SET config=?,revision=revision+1 WHERE wheel=?',[self::encode($next),$wheel]); return [];
             });

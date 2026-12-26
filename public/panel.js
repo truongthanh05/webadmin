@@ -730,17 +730,17 @@ async function readItem(id) {
 }
 
 // Local edits belong to this exact reward row; the parent form commits them.
-function rewardOptionControl(templateId, initial, context, limit = 100) {
+function rewardOptionControl(templateId, initial, context, limit = 100, defaults = {}) {
   const cell = el('div', undefined, 'reward-options');
   cell.rewardOptions = initial == null ? null : initial.map(pair => pair.map(Number));
   const summary = el('small', '', 'muted');
-  const paint = () => { summary.textContent = cell.rewardOptions === null ? 'Mặc định theo vật phẩm' : `Riêng ${cell.rewardOptions.length} dòng`; };
+  const paint = () => { summary.textContent = cell.rewardOptions === null ? (defaults.label || 'Mặc định theo vật phẩm') : `Riêng ${cell.rewardOptions.length} dòng`; };
   cell.append(button('Chỉnh option', async () => {
     const id = Number(templateId());
     if (!Number.isInteger(id) || id < 0) throw new Error('Hãy chọn vật phẩm trước khi chỉnh option.');
     const data = await api('item?id=' + id);
     const template = data.template;
-    const options = cell.rewardOptions === null ? (template.options || []) : cell.rewardOptions;
+    const options = cell.rewardOptions === null ? (defaults.options?.(id) ?? template.options ?? []) : cell.rewardOptions;
     await openOptions({id, name: template.name, options: options.map(p => [...p]), limit,
       context: `${context} · #${id} ${template.name}. Chỉ áp dụng dòng này; lưu biểu mẫu chính để hoàn tất.`,
       save: pairs => { cell.rewardOptions = pairs; paint(); }}, 'reward');
@@ -880,6 +880,7 @@ document.querySelectorAll('[data-view]').forEach((tab) => tab.addEventListener('
   if (state.view === 'bosses') await readBosses();
   if (state.view === 'shops') await readShops();
   if (state.view === 'lucky') await readLucky();
+  if (state.view === 'dragon') await readDragonWheel();
   if (state.view === 'quest-rewards') await readQuestRewards();
   if (['dashboard', 'database', 'history'].includes(state.view)) await readWorkbenchView();
   if (['mobs', 'control', 'security', 'giftcodes'].includes(state.view)) await readOperationsView();
@@ -899,6 +900,8 @@ byId('refresh').addEventListener('click', () => run(async () => {
   } else if (state.view === 'catalog') {
     await readCatalog(state.page);
     if (state.item) await readItem(state.item.id);
+  } else if (state.view === 'dragon') {
+    await readDragonWheel();
   } else if (state.view === 'lucky') {
     await readLucky();
   } else if (state.view === 'shops') {
@@ -982,12 +985,13 @@ document.addEventListener('DOMContentLoaded', () => run(async () => { await read
 // Lucky rounds use integer 1/10000-percent units throughout the API.
 let luckyData, luckyCurrent;
 const luckyPercent = new Intl.NumberFormat('vi-VN', {maximumFractionDigits:4});
-const luckyFixed = [[2227,15],[16,5],[17,6],[18,8],[19,12],[381,5],[384,5],[382,5],[383,5],[2006,5],[1150,2],[1153,2],[1152,2],[1151,2]];
+// Keep integer units aligned with LuckyRoundRules, including the fixed share of #20.
+const luckyFixed = [[2227,231500],[16,2000],[17,5000],[18,80000],[19,126520],[381,56113],[384,56113],[382,56112],[383,56112],[2006,90750],[1150,5000],[1153,5000],[1152,5000],[1151,5000],[20,9780]];
 async function readLucky() { luckyData=await api('lucky-round'); paintLucky(); }
 function luckyInput(value,min,max,step='1') {const n=el('input');n.type='number';n.value=String(value??'');n.min=min;n.max=max;n.step=step;n.required=true;return n;}
-function luckyItemCell(value) {
+function luckyItemCell(value, items = luckyData?.items) {
   const cell=el('div');const n=luckyInput(value,0,32767);n.dataset.field='item';cell.append(n);
-  const label=el('small',luckyData?.items.find(i=>Number(i.id)===Number(value))?.name||'Tra ID tại Item & cải trang','muted');cell.append(label);
+  const label=el('small',items?.find(i=>Number(i.id)===Number(value))?.name||'Tra ID tại Item & cải trang','muted');cell.append(label);
   n.addEventListener('change',()=>run(async()=>{if(n.value!==''){const result=await api('item?id='+encodeURIComponent(n.value));label.textContent=result.template.name;}}));return cell;
 }
 function addLuckyVip(entry={}) {
@@ -1002,7 +1006,10 @@ function addLuckyVip(entry={}) {
 function addLuckyExchange(entry={}) {
  const type=el('select');for(const [id,name] of [[821,'Vé thường'],[820,'Vé cao cấp']]){const o=el('option',name);o.value=id;type.append(o);}type.value=entry.ticket??821;type.dataset.field='ticket';
  const quantity=luckyInput(entry.quantity??400,1,99999);quantity.dataset.field='quantity';
- const tr=row(luckyItemCell(entry.item),type,quantity,button('Xóa',()=>tr.remove(),'danger'));byId('lucky-exchange').append(tr);
+ const required=rewardOptionControl(()=>tr.querySelector('[data-field="item"]').value,entry.requiredOptions,'Điều kiện trên vật phẩm đem đổi',100,{label:'Chỉ xét ID',options:()=>[]});
+ const options=rewardOptionControl(()=>type.value,entry.options,'Vé nhận sau khi đổi');
+ required.dataset.field='requiredOptions';options.dataset.field='options';
+ const tr=row(luckyItemCell(entry.item),required,type,quantity,options,button('Xóa',()=>tr.remove(),'danger'));byId('lucky-exchange').append(tr);
 }
 function addLuckyShop(entry={}) {
  const qty=luckyInput(entry.quantity??1,1,32767);qty.dataset.field='quantity';
@@ -1014,16 +1021,25 @@ function addLuckyShop(entry={}) {
 }
 function luckyRate() {
  const total=[...byId('lucky-vip').querySelectorAll('[data-field="rate"]')].reduce((sum,n)=>sum+Math.round((Number(n.value)||0)*10000),0);
- byId('lucky-rate').textContent='VIP: '+luckyPercent.format(total/10000)+'% · Ngọc Rồng 7 sao: '+luckyPercent.format((210000-total)/10000)+'% · Cơ bản: 79%';
- byId('lucky-rate').classList.toggle('error',total>210000);const dragon=byId('lucky-base').querySelector('[data-seven]');if(dragon)dragon.textContent=luckyPercent.format((210000-total)/10000)+'%';
+ const seven=luckyPercent.format((9780+210000-total)/10000)+'%';
+ byId('lucky-rate').textContent='VIP: '+luckyPercent.format(total/10000)+'% / 21% · Ngọc Rồng 7 sao (cả phần cố định): '+seven;
+ byId('lucky-rate').classList.toggle('error',total>210000);
+ byId('lucky-base').querySelector('[data-seven]').textContent=seven;
  byId('lucky-form').querySelector('button.primary').disabled=total>210000;
 }
 function paintLucky() {
  luckyCurrent=luckyData.wheels.find(w=>w.wheel===Number(byId('lucky-wheel').value));if(!luckyCurrent)throw new Error('Hãy chạy run.bat để khởi tạo hai vòng quay.');
  const form=byId('lucky-form'),cfg=luckyCurrent.config;for(const key of ['enabled','shopEnabled'])form.elements.namedItem(key).checked=cfg[key];
  for(const key of ['pity','ticketCurrency','ticketPrice'])form.elements.namedItem(key).value=cfg[key];
- byId('lucky-base').replaceChildren();for(const [id,rate] of luckyFixed){const name=luckyData.items.find(i=>Number(i.id)===id)?.name||'#'+id;byId('lucky-base').append(row(id===2227?'Gói vàng ngẫu nhiên 1–100 triệu':name,rate+'%'));}
- const last=row('Ngọc Rồng 7 sao','21%');last.lastElementChild.dataset.seven='true';byId('lucky-base').append(last);
+ byId('lucky-base').replaceChildren();
+ for(const [id,rate] of luckyFixed){
+  const name=id===2227?'Gói vàng ngẫu nhiên 1–100 triệu':luckyData.items.find(i=>Number(i.id)===id)?.name;
+  const options=rewardOptionControl(()=>id,cfg.baseOptions?.find(e=>e.item===id)?.options,'Quà cơ bản Thượng Đế');
+  const tr=row('#'+id+' · '+(name||'Chưa có tên'),luckyPercent.format(rate/10000)+'%',options);
+  tr.dataset.item=id;
+  if(id===20)tr.children[1].dataset.seven='true';
+  byId('lucky-base').append(tr);
+ }
  byId('lucky-vip').replaceChildren();byId('lucky-exchange').replaceChildren();cfg.vip.forEach(addLuckyVip);cfg.exchange.forEach(addLuckyExchange);
  byId('lucky-shop').replaceChildren();
  const offers=cfg.shop??[{item:luckyCurrent.wheel===0?821:820,quantity:1,currency:cfg.ticketCurrency,price:cfg.ticketPrice,options:null}];
@@ -1037,8 +1053,13 @@ byId('lucky-form').addEventListener('submit',event=>{event.preventDefault();run(
  const form=event.currentTarget,field=k=>form.elements.namedItem(k);const config={enabled:field('enabled').checked,shopEnabled:field('shopEnabled').checked,pity:Number(field('pity').value),ticketCurrency:Number(field('ticketCurrency').value),ticketPrice:Number(field('ticketPrice').value),vip:[],exchange:[]};
  for(const tr of byId('lucky-vip').children){const get=k=>tr.querySelector('[data-field="'+k+'"]');const options=get('options').rewardOptions;
   config.vip.push({item:Number(get('item').value),quantity:Number(get('quantity').value),rate:Math.round(Number(get('rate').value)*10000),pity:get('pity').checked,options:options??[],customOptions:options!==null});}
+ config.baseOptions=[];
+ for(const tr of byId('lucky-base').children){
+  const options=tr.querySelector('.reward-options').rewardOptions;
+  if(options!==null)config.baseOptions.push({item:Number(tr.dataset.item),options});
+ }
  config.shop=[...byId('lucky-shop').children].map(tr=>{const get=k=>tr.querySelector('[data-field="'+k+'"]');return {item:Number(get('item').value),quantity:Number(get('quantity').value),currency:Number(get('currency').value),price:Number(get('price').value),options:get('options').rewardOptions};});
  if(config.shopEnabled && config.shop.some(row=>row.price<1))throw new Error('Hãy đặt giá lớn hơn 0 cho từng món trước khi mở Shop vé.');
- for(const tr of byId('lucky-exchange').children){const get=k=>tr.querySelector('[data-field="'+k+'"]');config.exchange.push({item:Number(get('item').value),ticket:Number(get('ticket').value),quantity:Number(get('quantity').value)});}
+ for(const tr of byId('lucky-exchange').children){const get=k=>tr.querySelector('[data-field="'+k+'"]');config.exchange.push({item:Number(get('item').value),ticket:Number(get('ticket').value),quantity:Number(get('quantity').value),requiredOptions:get('requiredOptions').rewardOptions,options:get('options').rewardOptions});}
  luckyData=await api('lucky-round',{wheel:luckyCurrent.wheel,revision:luckyCurrent.revision,config});paintLucky();message('Đã lưu. Tổng tỷ lệ luôn 100%. Người chơi mở lại vòng quay để nhận cấu hình mới.');
 });});

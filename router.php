@@ -33,7 +33,7 @@ register_shutdown_function(static function () use ($path, $method): void {
     http_response_code(504); header('Content-Type: application/json; charset=utf-8');
     echo json_encode(['error' => 'Web chưa nhận được xác nhận đầy đủ. Kiểm tra biên nhận trước khi gửi lượt mới.', 'uncertain' => $method === 'POST'], JSON_UNESCAPED_UNICODE);
 });
-if ($method === 'GET' && in_array($path, ['/panel.css', '/panel.js', '/workbench.css', '/workbench.js', '/operations.css', '/operations.js', '/payments.js', '/payments.css', '/quests.js', '/records.js', '/records.css'], true)) {
+if ($method === 'GET' && in_array($path, ['/panel.css', '/panel.js', '/workbench.css', '/workbench.js', '/operations.css', '/operations.js', '/payments.js', '/payments.css', '/quests.js', '/records.js', '/records.css', '/dragon.js'], true)) {
     header('Content-Type: ' . (str_ends_with($path, '.css') ? 'text/css' : 'text/javascript') . '; charset=utf-8');
     readfile(__DIR__ . '/public' . $path);
     return;
@@ -183,6 +183,8 @@ try {
         ['GET', '/api/options'] => ['options' => $panel->options(), 'effects' => Panel::EFFECTS],
         ['GET', '/api/shops'] => ['shops' => $panel->shops()],
         ['GET', '/api/shop/tab'] => $panel->shopTab(Panel::number($_GET['id'] ?? null, 1, 2_147_483_647)),
+        ['GET', '/api/dragon-wheel'] => $panel->dragonWheel(),
+        ['POST', '/api/dragon-wheel'] => $panel->dragonWheel($body),
         ['GET', '/api/lucky-round'] => $panel->luckyRounds(),
         ['POST', '/api/lucky-round'] => $panel->luckyRounds($body),
         ['GET', '/api/bosses'] => $panel->bosses(),

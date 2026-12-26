@@ -874,7 +874,7 @@ document.querySelectorAll('[data-view]').forEach((tab) => tab.addEventListener('
     byId(node.dataset.view).hidden = node !== tab;
   });
   message('');
-  if (['wallets','trades'].includes(state.view)) await readRecords(state.view);
+  if (['wallets','trades'].includes(state.view)) await readWalletTradeRecords(state.view);
   if (state.view === 'catalog') await readCatalog(state.page);
   if (state.view === 'accounts') await readAccounts();
   if (state.view === 'bosses') await readBosses();
@@ -893,7 +893,7 @@ byId('refresh').addEventListener('click', () => run(async () => {
     await readAccounts();
     if (state.player) await readPlayer(state.player.id);
   } else if (['wallets','trades'].includes(state.view)) {
-    await readRecords(state.view);
+    await readWalletTradeRecords(state.view);
   } else if (state.view === 'quest-rewards') {
     await readQuestRewards(true);
   } else if (state.view === 'catalog') {

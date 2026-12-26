@@ -22,7 +22,7 @@ function recordCells(view,mode,r) {
     detail(opCount(r.total_vnd)+' đ','Tích lũy mốc: '+opCount(r.total_coin)+' Coin'),opCount(r.balance),
     button('Điều chỉnh',()=>openWallet(r))];
 }
-async function readRecords(view,page=recordPage[view]) {
+async function readWalletTradeRecords(view,page=recordPage[view]) {
   const seq=++recordSeq[view];
   const form=byId(view+'-search'), params=new URLSearchParams(new FormData(form));
   const mode=params.get('mode');
@@ -46,7 +46,7 @@ async function readRecords(view,page=recordPage[view]) {
   recordPage[view]=page;
   const list=data.items.map(r=>row(...recordCells(view,mode,r)));
   rows.replaceChildren(...(list.length?list:[emptyRow(titles.length,'Không có kết quả.')]));
-  const go=async next=>{await readRecords(view,next);form.scrollIntoView({block:'center'});};
+  const go=async next=>{await readWalletTradeRecords(view,next);form.scrollIntoView({block:'center'});};
   if(page>1)pager.append(button('← Trước',()=>go(page-1)));
   pager.append(el('span','Trang '+page+' · '+list.length+' kết quả'));
   if(data.more)pager.append(button('Tiếp →',()=>go(page+1)));
@@ -101,10 +101,10 @@ bindForm('wallet-edit',async()=>{
   clearMutation(key);
   dialog.close();
   message('Đã ghi nhận điều chỉnh cho '+body.username+' · Biên nhận #'+result.receipt);
-  await readRecords('wallets');
+  await readWalletTradeRecords('wallets');
 });
 for(const view of ['wallets','trades']) {
-  bindForm(view+'-search',()=>readRecords(view,1));
+  bindForm(view+'-search',()=>readWalletTradeRecords(view,1));
   byId(view+'-search').addEventListener('reset',()=>setTimeout(()=>run(()=>refreshRecords(view)),0));
 }
 function refreshRecords(view) {
@@ -113,6 +113,6 @@ function refreshRecords(view) {
     f.q.placeholder=f.mode.value==='audit'?'Tài khoản, ID hoặc lý do':'Tài khoản, ID tài khoản hoặc nhân vật';
     byId('wallets-tip').textContent={top:'Để chỉnh ví chưa nạp, chọn “Tất cả tài khoản”.',all:'Bao gồm cả tài khoản chưa từng nạp.',audit:'Chỉ hiển thị các điều chỉnh thủ công đã lưu thành công.'}[f.mode.value];
   }
-  return readRecords(view,1);
+  return readWalletTradeRecords(view,1);
 }
 byId('wallets-search').elements.mode.addEventListener('change',()=>run(()=>refreshRecords('wallets')));

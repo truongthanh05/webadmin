@@ -36,7 +36,8 @@ trait AdminWorkbench {
         $references = $this->rows("SELECT COLUMN_NAME AS name, REFERENCED_TABLE_NAME AS targetTable, REFERENCED_COLUMN_NAME AS targetColumn
             FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND REFERENCED_TABLE_NAME IS NOT NULL", [$table]);
         return ['table' => $table, 'columns' => $columns, 'primary' => $primary, 'references' => $references,
-            'engine' => $meta['engine'], 'writable' => strcasecmp((string) $meta['engine'], 'InnoDB') === 0,
+            'engine' => $meta['engine'], 'writable' => strcasecmp((string) $meta['engine'], 'InnoDB') === 0
+                && !in_array(strtolower($table), ['admin_coin_adjustments','web_coin_ledger','web_coin_accounts'], true),
             'restartRequired' => true];
     }
 
@@ -151,7 +152,7 @@ trait AdminWorkbench {
     public function mutateRecord(array $input, bool $delete = false): array {
         $table = is_string($input['table'] ?? null) ? $input['table'] : '';
         $schema = $this->schema($table);
-        if (!$schema['writable']) throw new PanelError('Bảng này không dùng InnoDB; chỉ xem để tránh ghi dở dang.', 409);
+        if (!$schema['writable']) throw new PanelError('Bảng chỉ đọc. Với ví web, hãy dùng Quản lý Coin để lưu lịch sử.', 409);
         $creating = !$delete && ($input['create'] ?? false) === true;
         if (($input['confirm'] ?? '') !== $table) throw new PanelError('Nhập đúng tên bảng để xác nhận thao tác.');
         $values = $input['values'] ?? [];

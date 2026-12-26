@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/PanelPaths.php';
 require_once __DIR__ . '/AdminOperations.php';
+require_once __DIR__ . '/AdminRecords.php';
 
 final class PanelError extends RuntimeException {
     public function __construct(string $message, public readonly int $status = 400, public readonly bool $uncertain = false) {
@@ -13,6 +14,7 @@ final class PanelError extends RuntimeException {
 final class Panel {
     use AdminWorkbench;
     use AdminOperations;
+    use AdminRecords;
     public const STATS = [
         'gold' => ['Vàng', 'data_inventory', 0, 0, 10_000_000_000_000],
         'gem' => ['Ngọc xanh', 'data_inventory', 1, 0, 2_147_483_647],

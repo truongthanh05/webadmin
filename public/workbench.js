@@ -157,7 +157,7 @@ async function readRecords(page = 1, options = {}) {
   byId('db-meta').textContent = schema.table + ' · ' + exactNumber(data.total) + ' bản ghi · ' + schema.columns.length + ' cột · ' + schema.engine + ' · Khóa: ' + (schema.primary.join(', ') || 'so khớp toàn bộ dòng');
   byId('db-create').disabled = !schema.writable || state.gameRunning;
   byId('db-export').disabled = !data.rows.length;
-  byId('db-write-note').textContent = !schema.writable ? 'Bảng không dùng InnoDB: chỉ xem và xuất dữ liệu.' : state.gameRunning ? 'Server đang chạy: có thể xem dữ liệu. Dừng server rồi bấm Làm mới để thêm/sửa/xóa trực tiếp.' : 'Server đã dừng. Có thể thêm/sửa/xóa; bản trước sửa được lưu trong lịch sử cục bộ. Khởi động lại server để nạp thay đổi.';
+  byId('db-write-note').textContent = !schema.writable ? 'Chỉ xem và xuất dữ liệu. Để điều chỉnh ví, dùng Quản lý Coin.' : state.gameRunning ? 'Server đang chạy: có thể xem dữ liệu. Dừng server rồi bấm Làm mới để thêm/sửa/xóa trực tiếp.' : 'Server đã dừng. Có thể thêm/sửa/xóa; bản trước sửa được lưu trong lịch sử cục bộ. Khởi động lại server để nạp thay đổi.';
   // Keep large JSON columns in the editor, with all columns visible in the schema below.
   const preferred = ['id', 'name', 'NAME', 'username', 'TYPE', 'gender', 'template_id', 'option_id', 'param', 'icon_id', 'head', 'body', 'leg', 'status', 'code', 'total_vnd'];
   const names = schema.columns.map(column => column.name);

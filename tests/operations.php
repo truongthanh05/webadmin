@@ -26,7 +26,9 @@ $panel->createAccount(['username'=>$prefix.'4','password'=>'test-only','ip'=>$ip
 opCheck((int)$db->query("SELECT COUNT(*) FROM account WHERE ip_address=".$db->quote($ip)." AND ban=1")->fetchColumn()===3,'unblocking IP preserves the independent account ban flags');
 $db->exec("UPDATE admin_ip_activity SET last_seen=".((int)(microtime(true)*1000)-8*86400000)." WHERE ip=".$db->quote($ip));
 $panel->createAccount(['username'=>$prefix.'5','password'=>'test-only','ip'=>$ip]);
-opCheck((int)$panel->security(['q'=>$ip])['ips'][0]['accounts']===1,'events older than seven days expire from registration limit');
+$ipSummary=$panel->security(['q'=>$ip])['ips'][0];
+opCheck((int)$ipSummary['recent_accounts']===1,'events older than seven days expire from registration limit');
+opCheck((int)$ipSummary['accounts']===5,'old registrations stay visible in historical IP search');
 $segment=dechex(random_int(1,65535));
 $v6='2001:db8:abcd::'.$segment;
 for($n=1;$n<=3;$n++)$panel->createAccount(['username'=>$prefix.'v'.$n,'password'=>'test-only','ip'=>$v6]);

@@ -1,0 +1,18 @@
+.records .search, .records-pager { display:flex; gap:.65rem; flex-wrap:wrap; align-items:center }
+.records .search input { min-width:180px }
+.records .fields { grid-template-columns:repeat(auto-fit,minmax(165px,1fr)); align-items:end }
+.records .muted, #ip-lookup { margin-top:.8rem }
+.records-pager { justify-content:center; padding-top:1rem; font-variant-numeric:tabular-nums }
+.records table { min-width:760px; font-variant-numeric:tabular-nums }
+.records td { vertical-align:top; padding:.85rem .55rem; overflow-wrap:anywhere; max-width:330px }
+.records td:last-child, .records th:last-child { text-align:left }
+.records td small, #security-ips small { margin-top:.22rem }
+.records tbody tr:hover { background:#f6faf8 }
+.records .trade-offer { white-space:pre-line; min-width:135px; line-height:1.55 }
+#security-ips .ip-recent td:first-child, #security-activity .ip-recent td { background:#fff5c9 }
+#ip-filter-summary { display:block; margin-top:.5rem; color:var(--accent) }
+#ip-history .status-tools { justify-content:flex-end; flex-wrap:wrap }
+#security-ips .ip-recent td:first-child, #security-activity .ip-recent td:first-child { box-shadow:inset 3px 0 #deb03a }
+#wallet-preview { padding:.9rem; background:var(--accent-bg); color:var(--accent); border-radius:9px; white-space:pre-line; font-weight:600; line-height:1.7 }
+#wallet-edit .form-actions { justify-content:flex-end }
+#ip-history, #security-ip-detail { scroll-margin-top:100px }

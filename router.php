@@ -138,7 +138,8 @@ try {
             throw new PanelError('Yêu cầu JSON không hợp lệ.');
         }
     }
-    session_write_close();
+    $vipReset = $method === 'POST' && $path === '/api/lucky-round/reset-vip';
+    if (!$vipReset) session_write_close();
     $panel = Panel::fromGameConfig();
     $query = mb_substr(trim(is_string($_GET['q'] ?? null) ? $_GET['q'] : ''), 0, 100);
     $mutation = $method === 'POST' && $path !== '/api/record';
@@ -185,6 +186,7 @@ try {
         ['GET', '/api/shop/tab'] => $panel->shopTab(Panel::number($_GET['id'] ?? null, 1, 2_147_483_647)),
         ['GET', '/api/dragon-wheel'] => $panel->dragonWheel(),
         ['POST', '/api/dragon-wheel'] => $panel->dragonWheel($body),
+        ['POST', '/api/lucky-round/reset-vip'] => $panel->resetVipInsurance($body,$_SESSION),
         ['GET', '/api/lucky-round'] => $panel->luckyRounds(),
         ['POST', '/api/lucky-round'] => $panel->luckyRounds($body),
         ['GET', '/api/bosses'] => $panel->bosses(),
@@ -202,10 +204,11 @@ try {
         ['POST', '/api/shop/listing/delete'] => $panel->saveShopListing($body, true),
         default => throw new PanelError('Không tìm thấy thao tác.', 404),
     };
-    if ($mutation && !in_array($path, ['/api/record/save', '/api/record/delete'], true)) {
+    if ($vipReset) session_write_close();
+    if ($mutation && (!$vipReset || isset($result['auditId'])) && !in_array($path, ['/api/record/save', '/api/record/delete'], true)) {
         $delivery = $result['deliveryState'] ?? '';
         try { Panel::auditEvent(['state' => isset($result['auditId']) && !in_array($delivery, ['queued','failed','unconfirmed'], true) ? 'committed' : 'legacy',
-            'id' => $result['auditId'] ?? bin2hex(random_bytes(12)), 'path' => $path, 'table' => $path === '/api/player/give' ? 'player' : '',
+            'id' => $result['auditId'] ?? bin2hex(random_bytes(12)), 'path' => $path, 'table' => $vipReset ? 'lucky_round_player' : ($path === '/api/player/give' ? 'player' : ''),
             'operation' => $delivery === 'queued' ? 'queue-item' : ($delivery === 'failed' ? 'give-item-failed' : $path)]); }
         catch (Throwable) { $result['auditWarning'] = 'Thao tác đã thành công nhưng chưa ghi được xác nhận lịch sử.'; }
     }

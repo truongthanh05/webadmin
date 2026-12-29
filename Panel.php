@@ -528,6 +528,76 @@ final class Panel {
         return ['revision'=>(int)$row['revision'],'config'=>$config,'items'=>$items];
     }
 
+    // Keep the PHP session locked through both token transitions, including consumption.
+    public function resetVipInsurance(array $input, array &$session): array {
+        $step = $input['step'] ?? '';
+        $pending = $session['vipReset'] ?? null;
+        unset($session['vipReset']);
+        $actor = (int)($session['admin_user'] ?? 0);
+        if (!$actor || ($input['wheel'] ?? null) !== 1) throw new PanelError('Chỉ áp dụng cho vòng cao cấp.');
+        if ($step === 'preview') {
+            $snapshot = $this->vipSnapshot(false);
+            if (!$snapshot['count']) return ['count'=>0];
+            $pending = ['actor'=>$actor,'database'=>$this->database,'expires'=>time()+120,
+                'snapshot'=>$snapshot,'step'=>'confirm','token'=>bin2hex(random_bytes(24))];
+            $session['vipReset'] = $pending;
+            return ['count'=>$snapshot['count'],'token'=>$pending['token']];
+        }
+        if (!$pending || $pending['step'] !== $step || $pending['expires'] <= time()
+            || $pending['actor'] !== $actor || $pending['database'] !== $this->database
+            || !is_string($input['token'] ?? null) || !hash_equals($pending['token'],$input['token'])) {
+            throw new PanelError('Xác nhận không còn hợp lệ. Hãy xem lại số nhân vật và xác nhận từ đầu.',409);
+        }
+        if ($step === 'confirm') {
+            $pending['step'] = 'apply';
+            $pending['token'] = bin2hex(random_bytes(24));
+            $session['vipReset'] = $pending;
+            return ['token'=>$pending['token']];
+        }
+        if ($step !== 'apply' || ($input['phrase'] ?? '') !== 'RESET VIP') {
+            throw new PanelError('Cần nhập chính xác RESET VIP.');
+        }
+        if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
+            $tables = $this->rows("SELECT TABLE_NAME FROM information_schema.tables WHERE TABLE_SCHEMA=DATABASE()
+                AND TABLE_NAME IN ('lucky_round_config','lucky_round_player','lucky_round_history') AND ENGINE='InnoDB'");
+            if (count($tables) !== 3) throw new PanelError('Cần đủ ba bảng vòng quay dùng InnoDB để reset an toàn.',409);
+        }
+        return $this->transaction(function () use ($pending,$actor): array {
+            // LuckyRound.transaction locks the config before player stats, including new players.
+            if (!$this->rows('SELECT wheel FROM lucky_round_config WHERE wheel=1 FOR UPDATE')) {
+                throw new PanelError('Chưa có cấu hình vòng cao cấp.',409);
+            }
+            $current = $this->vipSnapshot(true);
+            if ($current !== $pending['snapshot']) {
+                throw new PanelError('Điểm đã thay đổi trong lúc xác nhận. Chưa reset. Vui lòng kiểm tra lại.',409);
+            }
+            $id = bin2hex(random_bytes(12));
+            $log = $this->db->prepare("INSERT INTO lucky_round_history(player_id,wheel,request_key,action,details)
+                SELECT player_id,1,REPLACE(?, '#', CAST(player_id AS CHAR)), 'reset_vip_points',
+                    JSON_OBJECT('batch', ?, 'admin', ?, 'before', vip_points, 'after', 0)
+                FROM lucky_round_player WHERE vip_points <> 0");
+            $log->execute(['reset-'.$id.'-#',$id,$actor]);
+            if ($log->rowCount() !== $current['count'] ||
+                $this->db->exec('UPDATE lucky_round_player SET vip_points=0 WHERE vip_points <> 0') !== $current['count']) {
+                throw new PanelError('Số bản ghi không khớp. Đã hủy reset.',409);
+            }
+            return ['auditId'=>$id,'count'=>$current['count']];
+        });
+    }
+
+    private function vipSnapshot(bool $lock): array {
+        $stmt = $this->db->prepare('SELECT player_id,vip_points FROM lucky_round_player WHERE vip_points <> 0 ORDER BY player_id'
+            . ($lock ? ' FOR UPDATE' : ''));
+        $stmt->execute();
+        $hash = hash_init('sha256');
+        $count = 0;
+        while ($row = $stmt->fetch(PDO::FETCH_NUM)) {
+            hash_update($hash, $row[0].':'.$row[1].';');
+            ++$count;
+        }
+        return ['count'=>$count,'digest'=>hash_final($hash)];
+    }
+
     /** Independent wheel configs, guarded by a DB row lock and optimistic revision. */
     public function luckyRounds(?array $input = null): array {
         $load = fn() => $this->rows('SELECT wheel,config,revision FROM lucky_round_config ORDER BY wheel');

@@ -46,3 +46,46 @@ $lucky=['wheel'=>0,'revision'=>1,'config'=>['enabled'=>true,'shopEnabled'=>false
 verifyWheel($panel->luckyRounds($lucky)['wheels'][0]['config']==$lucky['config']);
 rejectWheel(fn()=>$panel->luckyRounds($lucky),409);
 echo "PASS wheel API round trip, validation and stale saves\n";
+
+// Disposable DB only. No admin login or game connection.
+$db->exec("CREATE TABLE lucky_round_player(player_id INTEGER PRIMARY KEY,vip_points INTEGER,normal_points INTEGER,vip_spins INTEGER);
+CREATE TABLE lucky_round_history(player_id INTEGER,wheel INTEGER,request_key TEXT UNIQUE,action TEXT,details TEXT);
+INSERT INTO lucky_round_config VALUES(1,1,'{}');
+INSERT INTO lucky_round_player VALUES(1,167,700,800),(2,32000,800,50000),(3,0,100,0)");
+$session=['admin_user'=>1];
+function resetStep(string $step, string $token='', string $phrase='RESET VIP',int $wheel=1): array {
+    global $panel,$session;
+    return $panel->resetVipInsurance(compact('step','token','phrase','wheel'),$session);
+}
+function confirmedToken(): string {
+    $preview=resetStep('preview');
+    verifyWheel($preview['count']===2);
+    return resetStep('confirm',$preview['token'])['token'];
+}
+rejectWheel(fn()=>resetStep('preview','','',0));
+rejectWheel(fn()=>resetStep('apply',resetStep('preview')['token']),409);
+rejectWheel(fn()=>resetStep('apply',confirmedToken(),'RESET'));
+$expired=confirmedToken();
+$session['vipReset']['expires']=0;
+rejectWheel(fn()=>resetStep('apply',$expired),409);
+$stale=confirmedToken();
+$db->exec('UPDATE lucky_round_player SET vip_points=168 WHERE player_id=1');
+rejectWheel(fn()=>resetStep('apply',$stale),409);
+$db->exec("CREATE TRIGGER block_reset BEFORE UPDATE ON lucky_round_player BEGIN SELECT RAISE(ABORT,'test'); END");
+try {resetStep('apply',confirmedToken());throw new RuntimeException('Expected rollback');}
+catch (PDOException $e) {verifyWheel(str_contains($e->getMessage(),'test'));}
+verifyWheel(!$db->query('SELECT COUNT(*) FROM lucky_round_history')->fetchColumn());
+$db->exec('DROP TRIGGER block_reset');
+$key=confirmedToken();
+$result=resetStep('apply',$key);
+verifyWheel($result['count']===2);
+verifyWheel($db->query('SELECT * FROM lucky_round_player ORDER BY player_id')->fetchAll(PDO::FETCH_NUM)
+    ===[[1,0,700,800],[2,0,800,50000],[3,0,100,0]]);
+$history=$db->query('SELECT details FROM lucky_round_history WHERE wheel=1 ORDER BY player_id')->fetchAll(PDO::FETCH_COLUMN);
+verifyWheel(count($history)===2 && json_decode($history[0],true)['before']===168
+    && json_decode($history[1],true)['before']===32000 && json_decode($history[1],true)['batch']===$result['auditId']);
+verifyWheel(resetStep('preview')===['count'=>0]);
+$db->exec('UPDATE lucky_round_player SET vip_points=1 WHERE player_id=1');
+rejectWheel(fn()=>resetStep('apply',$key),409);
+verifyWheel((int)$db->query('SELECT SUM(vip_points) FROM lucky_round_player')->fetchColumn()===1);
+echo "PASS VIP-only reset, two confirmations, expiry, stale preview, rollback, history and replay protection".PHP_EOL;

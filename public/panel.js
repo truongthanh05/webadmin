@@ -1029,6 +1029,7 @@ function luckyRate() {
 }
 function paintLucky() {
  luckyCurrent=luckyData.wheels.find(w=>w.wheel===Number(byId('lucky-wheel').value));if(!luckyCurrent)throw new Error('Hãy chạy run.bat để khởi tạo hai vòng quay.');
+ byId('vip-reset-card').hidden=luckyCurrent.wheel!==1;
  const form=byId('lucky-form'),cfg=luckyCurrent.config;for(const key of ['enabled','shopEnabled'])form.elements.namedItem(key).checked=cfg[key];
  for(const key of ['pity','ticketCurrency','ticketPrice'])form.elements.namedItem(key).value=cfg[key];
  byId('lucky-base').replaceChildren();
@@ -1046,6 +1047,67 @@ function paintLucky() {
  offers.forEach(addLuckyShop);luckyRate();
 }
 byId('lucky-wheel').addEventListener('change',()=>run(async()=>paintLucky()));
+// Separate from the settings form. Enter cannot submit the destructive action.
+{
+  const el = name => byId('vip-reset-' + name);
+  const dialog = el('dialog'), phrase = el('phrase'), output = el('result');
+  let token = '', busy = false;
+  function buttons() {
+    el('open').disabled = el('next').disabled = el('cancel').disabled = busy;
+    el('apply').disabled = busy || phrase.value !== 'RESET VIP';
+  }
+  function clearReset() {
+    token = '';
+    phrase.value = '';
+    dialog.close();
+  }
+  dialog.addEventListener('cancel', event => {
+    event.preventDefault();
+    if (!busy) clearReset();
+  });
+  el('cancel').onclick = clearReset;
+  phrase.oninput = buttons;
+  async function resetStep(step) {
+    if (busy || byId('lucky-wheel').value !== '1' || luckyCurrent?.wheel !== 1) return;
+    if (step !== 'preview' && (!dialog.open || !token)) return;
+    busy = true;
+    buttons();
+    message('', false, output);
+    try {
+      const result = await api('lucky-round/reset-vip', {step, wheel:1, token,
+        phrase:step === 'apply' ? phrase.value : undefined});
+      if (step === 'apply') {
+        clearReset();
+        message('Đã đưa điểm bảo hiểm cao cấp của ' + result.count.toLocaleString('vi-VN') +
+          ' nhân vật về 0. Mã đợt ' + result.auditId + '. ' + (result.auditWarning || ''), false, output);
+        return;
+      }
+      if (byId('lucky-wheel').value !== '1' || state.view !== 'lucky') return clearReset();
+      if (result.count === 0) return message('Tất cả nhân vật đã có 0 điểm bảo hiểm cao cấp.', false, output);
+      token = result.token;
+      const first = step === 'preview';
+      el('title').textContent = first ? 'Xác nhận lần 1/2' : 'Xác nhận lần 2/2';
+      el('next').hidden = !first;
+      el('label').hidden = el('apply').hidden = first;
+      phrase.value = '';
+      if (first) {
+        el('count').textContent = result.count.toLocaleString('vi-VN') + ' nhân vật';
+        dialog.showModal();
+      } else phrase.focus();
+    } catch (error) {
+      clearReset();
+      message(step === 'apply' && error.uncertain
+        ? 'Chưa rõ kết quả. Kiểm tra lịch sử vòng quay trước khi thao tác lại.' : error.message, true, output);
+    } finally {
+      busy = false;
+      buttons();
+    }
+  }
+  el('open').onclick = () => resetStep('preview');
+  el('next').onclick = () => resetStep('confirm');
+  el('apply').onclick = () => resetStep('apply');
+}
+
 byId('lucky-add-vip').addEventListener('click',()=>addLuckyVip());
 byId('lucky-add-shop').addEventListener('click',()=>{if(byId('lucky-shop').children.length>=50)throw new Error('Tối đa 50 dòng mỗi vòng.');addLuckyShop();});
 byId('lucky-add-exchange').addEventListener('click',()=>addLuckyExchange());

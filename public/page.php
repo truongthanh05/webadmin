@@ -105,6 +105,27 @@ $escape = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTE
     <section id="lucky" class="view" hidden>
       <div class="heading"><div><h1>Vòng quay Thượng Đế</h1><p>Hai vòng có cấu hình riêng. Nhóm cơ bản chiếm 79%. Ngọc Rồng 7 sao có sẵn 0,978% và nhận thêm phần chưa dùng trong 21% dành cho VIP.</p></div></div>
       <div class="card"><label>Vòng quay <select id="lucky-wheel"><option value="0">Thượng Đế thường · vé 821 / icon 7390</option><option value="1">Thượng Đế cao cấp · vé 820 / icon 7389</option></select></label></div>
+      <div class="card" id="vip-reset-card" hidden>
+        <div class="section-head"><h2>Điểm bảo hiểm cao cấp</h2>
+          <button type="button" class="danger" id="vip-reset-open">Reset điểm cao cấp toàn server</button>
+        </div>
+        <p class="muted">Chỉ đưa điểm bảo hiểm vé 820 về 0. Giữ nguyên điểm vòng thường, vé, lượt quay, bảng xếp hạng và mốc đổi quà.</p>
+        <p id="vip-reset-result" role="status" hidden></p>
+      </div>
+      <dialog id="vip-reset-dialog" aria-labelledby="vip-reset-title">
+        <h2 id="vip-reset-title">Xác nhận lần 1/2</h2>
+        <p>Đưa điểm bảo hiểm Thượng Đế cao cấp của <strong id="vip-reset-count"></strong> về <strong>0</strong>?</p>
+        <p>Người chơi sẽ mất điểm cao cấp chưa đổi quà. Thao tác này không có nút hoàn tác.</p>
+        <label id="vip-reset-label" hidden>Nhập <strong>RESET VIP</strong> để xác nhận lần cuối
+          <input id="vip-reset-phrase" autocomplete="off" spellcheck="false">
+        </label>
+        <p class="muted">Xác nhận có hiệu lực trong 2 phút. Nếu điểm thay đổi, bạn cần kiểm tra lại từ đầu.</p>
+        <div class="form-actions">
+          <button type="button" id="vip-reset-cancel" autofocus>Hủy</button>
+          <button type="button" id="vip-reset-next" class="danger">Xác nhận lần 1</button>
+          <button type="button" id="vip-reset-apply" class="danger" hidden disabled>Đưa tất cả điểm cao cấp về 0</button>
+        </div>
+      </dialog>
       <form id="lucky-form" class="stack">
         <div class="card"><div class="fields">
           <label class="check"><input type="checkbox" name="enabled">Bật vòng quay</label>

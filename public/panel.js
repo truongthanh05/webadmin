@@ -1013,7 +1013,7 @@ function addLuckyExchange(entry={}) {
 }
 function addLuckyShop(entry={}) {
  const qty=luckyInput(entry.quantity??1,1,32767);qty.dataset.field='quantity';
- const money=el('select'); for(const [id,name] of [[0,'Vàng'],[1,'Ngọc xanh'],[3,'Hồng Ngọc'],[4,'Coupon']]) money.append(new Option(name,id)); money.value=entry.currency??3;money.dataset.field='currency';
+ const money=el('select'); for(const [id,name] of [[0,'Vàng'],[1,'Ngọc xanh'],[3,'Hồng Ngọc'],[4,'Coupon'],[5,'Thỏi Vàng']]) money.append(new Option(name,id)); money.value=entry.currency??3;money.dataset.field='currency';
  const price=luckyInput(entry.price??0,0,2147483647);price.dataset.field='price';
  const options=rewardOptionControl(()=>tr.querySelector('[data-field="item"]').value,entry.options??null,'Shop vé Thượng Đế');options.dataset.field='options';
  const tr=row(luckyItemCell(entry.item),qty,money,price,options,button('Xóa',()=>tr.remove(),'danger'));

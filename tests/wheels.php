@@ -45,6 +45,19 @@ $lucky=['wheel'=>0,'revision'=>1,'config'=>['enabled'=>true,'shopEnabled'=>false
     'baseOptions'=>[['item'=>20,'options'=>[[77,10]]]]]];
 verifyWheel($panel->luckyRounds($lucky)['wheels'][0]['config']==$lucky['config']);
 rejectWheel(fn()=>$panel->luckyRounds($lucky),409);
+$sale=$lucky;
+$sale['revision']=2;
+$sale['config']['shopEnabled']=true;
+$sale['config']['shop']=[
+    ['item'=>381,'quantity'=>1,'currency'=>3,'price'=>100,'options'=>null],
+    ['item'=>381,'quantity'=>2,'currency'=>5,'price'=>17,'options'=>[[50,5]]]
+];
+foreach (['currency'=>2,'price'=>0] as $field=>$value) {
+    $bad=$sale;
+    $bad['config']['shop'][1][$field]=$value;
+    rejectWheel(fn()=>$panel->luckyRounds($bad));
+}
+verifyWheel($panel->luckyRounds($sale)['wheels'][0]['config']==$sale['config']);
 echo "PASS wheel API round trip, validation and stale saves\n";
 
 // Disposable DB only. No admin login or game connection.

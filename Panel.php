@@ -607,9 +607,9 @@ final class Panel {
             if (!is_array($cfg)) throw new PanelError('Thiếu cấu hình vòng quay.');
             foreach (['enabled','shopEnabled'] as $key) if (!isset($cfg[$key]) || !is_bool($cfg[$key])) throw new PanelError('Trạng thái không hợp lệ.');
             $cfg['pity'] = self::number($cfg['pity'] ?? null, 1, 1_000_000_000, 'Mốc bảo hiểm');
-            $cfg['ticketCurrency'] = self::number($cfg['ticketCurrency'] ?? null, 0, 4, 'Loại tiền');
-            if (!in_array($cfg['ticketCurrency'], [0,1,3,4], true)) throw new PanelError('Chỉ dùng vàng, ngọc xanh, Hồng Ngọc hoặc coupon.');
-            $cfg['ticketPrice'] = self::number($cfg['ticketPrice'] ?? null, 0, 10_000_000_000_000, 'Giá vé');
+            $cfg['ticketCurrency'] = self::number($cfg['ticketCurrency'] ?? null, 0, 5, 'Loại tiền');
+            if (!in_array($cfg['ticketCurrency'], [0,1,3,4,5], true)) throw new PanelError('Loại tiền Shop vé không hợp lệ.');
+            $cfg['ticketPrice'] = self::number($cfg['ticketPrice'] ?? null, 0, $cfg['ticketCurrency'] === 5 ? 2147483647 : 10_000_000_000_000, 'Giá vé');
             if (!array_key_exists('shop',$cfg) && $cfg['shopEnabled'] && $cfg['ticketPrice'] < 1) throw new PanelError('Hãy đặt giá vé trước khi mở bán.');
             $template = function (mixed $value): int {
                 $id = self::number($value, 0, 32767, 'ID vật phẩm');
@@ -653,8 +653,8 @@ final class Panel {
                 $shop=[];
                 foreach ($cfg['shop'] as $entry) {
                     if (!is_array($entry)) throw new PanelError('Dòng Shop vé không hợp lệ.');
-                    $currency=self::number($entry['currency']??null,0,4,'Loại tiền');
-                    if (!in_array($currency,[0,1,3,4],true)) throw new PanelError('Loại tiền Shop vé không hợp lệ.');
+                    $currency=self::number($entry['currency']??null,0,5,'Loại tiền');
+                    if (!in_array($currency,[0,1,3,4,5],true)) throw new PanelError('Loại tiền Shop vé không hợp lệ.');
                     $options=array_key_exists('options',$entry) && $entry['options']!==null ? $this->validateOptions($entry['options'],[]) : null;
                     if ($options!==null && count(array_unique(array_column($options,0)))!==count($options)) throw new PanelError('Mã option không được trùng.');
                     $shop[]=['item'=>$template($entry['item']??null),'quantity'=>self::number($entry['quantity']??null,1,32767,'Số lượng mỗi lượt'),
